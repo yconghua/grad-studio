@@ -283,21 +283,27 @@ onBeforeUnmount(() => {
 .search-box {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   width: 300px;
   height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-page);
-  transition: border-color 0.15s;
+  padding: 0 11px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-full);
+  background: var(--bg-muted);
+  transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), background var(--dur) var(--ease-out);
+}
+.search-box:hover {
+  border-color: var(--border);
+  background: var(--bg-card);
 }
 .search-box.on {
   border-color: var(--primary);
+  background: var(--bg-card);
+  box-shadow: var(--focus-ring);
 }
 .search-icon {
   flex-shrink: 0;
-  color: var(--text-2);
+  color: var(--text-3);
 }
 .search-input {
   flex: 1;
@@ -309,16 +315,17 @@ onBeforeUnmount(() => {
   color: var(--text);
 }
 .search-input::placeholder {
-  color: var(--text-2);
+  color: var(--text-disabled);
 }
 .search-kbd {
   flex-shrink: 0;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 5px;
   font-size: 11px;
-  color: var(--text-2);
+  color: var(--text-3);
   background: var(--bg-card);
+  box-shadow: var(--shadow-xs);
 }
 .search-clear {
   flex-shrink: 0;
@@ -331,11 +338,12 @@ onBeforeUnmount(() => {
   border: none;
   border-radius: 50%;
   background: var(--border-light);
-  color: var(--text-2);
+  color: var(--text-3);
   cursor: pointer;
 }
 .search-clear:hover {
   background: var(--border);
+  color: var(--text);
 }
 
 /* 结果面板 */
@@ -346,10 +354,10 @@ onBeforeUnmount(() => {
   width: 380px;
   max-height: 480px;
   overflow-y: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
   background: var(--bg-card);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--shadow-pop);
   z-index: 300;
 }
 .panel-empty {

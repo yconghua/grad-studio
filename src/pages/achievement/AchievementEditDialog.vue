@@ -296,5 +296,5 @@ function close() {
 .attach-actions { display: flex; align-items: center; gap: 10px; }
 .attach-file { display: none; }
 .attach-tip { font-size: 12px; color: var(--text-3, #9aa0aa); }
-.btn-danger { color: #dc2626; border-color: #fecaca; }
+.btn-danger { color: var(--danger); border-color: #fecaca; }
 </style>

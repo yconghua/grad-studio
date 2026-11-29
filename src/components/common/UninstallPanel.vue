@@ -80,13 +80,13 @@ async function onUninstall() {
 }
 .btn-danger {
   flex-shrink: 0;
-  border-color: #ffa39e;
-  background: #fff1f0;
-  color: #cf1322;
+  border-color: var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .btn-danger:hover:not(:disabled) {
-  border-color: #ff7875;
-  color: #a8071a;
-  background: #ffccc7;
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
 }
 </style>

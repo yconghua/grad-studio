@@ -34,6 +34,7 @@ defineProps({
 .lls-error {
   color: var(--danger);
   background: var(--danger-soft);
+  border: 1px solid var(--danger-border);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -43,16 +44,19 @@ defineProps({
   height: 26px;
   padding: 0 14px;
   border: 1px solid var(--danger-border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   background: var(--bg-card);
   color: var(--danger);
   font-size: 12px;
+  font-family: inherit;
   cursor: pointer;
+  transition: background var(--dur) var(--ease-out);
 }
 .lls-retry:hover {
   background: var(--danger-soft);
 }
 .lls-empty {
-  color: var(--muted);
+  color: var(--text-disabled);
+  padding: 26px 12px;
 }
 </style>

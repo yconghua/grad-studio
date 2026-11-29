@@ -219,11 +219,11 @@ function close() {
 .tpl-tab--active {
   background: var(--primary, #2563eb);
   border-color: var(--primary, #2563eb);
-  color: #fff;
+  color: var(--on-accent);
 }
 .tpl-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .tpl-tip { font-size: 12px; color: var(--text-3, #9aa0aa); }
-.tpl-tip--warn { display: block; margin-bottom: 8px; color: #d97706; }
+.tpl-tip--warn { display: block; margin-bottom: 8px; color: var(--warning); }
 .tpl-form {
   margin-bottom: 12px;
   padding: 12px 14px;
@@ -235,5 +235,5 @@ function close() {
 .form-label { width: 76px; font-size: 13px; color: var(--text-2, #6b7280); }
 .form-tip { font-size: 12px; color: var(--text-3, #9aa0aa); }
 .tpl-form__actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
-.btn-danger { color: #dc2626; border-color: #fecaca; }
+.btn-danger { color: var(--danger); border-color: var(--danger-border); }
 </style>

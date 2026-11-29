@@ -201,6 +201,7 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   pointer-events: none;
-  z-index: 2;
+  /* 置于文字层之下：粒子作为背景氛围，不干扰标语可读性 */
+  z-index: 0;
 }
 </style>

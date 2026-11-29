@@ -68,7 +68,7 @@ onUnmounted(() => {
   align-items: stretch;
   justify-content: space-between;
   background: var(--bg-card);
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-light);
   -webkit-app-region: drag;
   user-select: none;
 }
@@ -85,12 +85,13 @@ onUnmounted(() => {
   height: 32px;
   border: none;
   background: transparent;
-  color: var(--text-2);
+  color: var(--text-3);
   font-size: 13px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: background var(--dur) var(--ease-out), color var(--dur) var(--ease-out);
 }
 .tb-icon {
   display: block;

@@ -273,7 +273,7 @@ async function submitBatch() {
   cursor: wait;
 }
 .import-mask-box {
-  background: #fff;
+  background: var(--bg-card);
   border-radius: 10px;
   padding: 22px 34px;
   display: flex;
@@ -281,14 +281,14 @@ async function submitBatch() {
   align-items: center;
   gap: 12px;
   font-size: 14px;
-  color: #333;
+  color: var(--text);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.18);
 }
 .import-spinner {
   width: 26px;
   height: 26px;
   border: 3px solid rgba(64, 128, 255, 0.25);
-  border-top-color: #4080ff;
+  border-top-color: var(--primary);
   border-radius: 50%;
   animation: import-rotate 0.8s linear infinite;
 }

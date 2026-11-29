@@ -193,7 +193,7 @@ onUnmounted(() => {
 .notification-center {
   width: 100%;
   box-sizing: border-box;
-  padding: 20px;
+  padding: 22px 26px 28px;
 }
 .nc-head {
   display: flex;
@@ -201,15 +201,17 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 .nc-title {
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
   color: var(--text);
   display: flex;
   align-items: center;
   gap: 10px;
+  margin: 0;
 }
 .nc-unread-total {
   font-size: 13px;
@@ -223,29 +225,37 @@ onUnmounted(() => {
   flex-wrap: wrap;
 }
 .nc-filter {
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--bg-card);
   font-size: 13px;
-  color: var(--text-2);
+  font-family: inherit;
+  color: var(--text);
   outline: none;
+  transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+}
+.nc-filter:focus {
+  border-color: var(--primary);
+  box-shadow: var(--focus-ring);
 }
 .nc-btn {
-  height: 32px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
+  height: 34px;
+  padding: 0 15px;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--bg-card);
   font-size: 13px;
+  font-family: inherit;
   color: var(--text-2);
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s;
+  transition: color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), background var(--dur) var(--ease-out);
 }
 .nc-btn:hover:not(:disabled) {
   color: var(--primary);
   border-color: var(--primary);
+  background: var(--bg-hover);
 }
 .nc-btn:disabled {
   opacity: 0.5;
@@ -257,7 +267,7 @@ onUnmounted(() => {
   gap: 10px;
 }
 .nc-empty {
-  padding: 60px 0;
+  padding: 72px 0;
   text-align: center;
   color: var(--text-disabled);
   font-size: 14px;

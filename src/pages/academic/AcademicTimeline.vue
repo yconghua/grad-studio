@@ -86,22 +86,22 @@ function tagClass(n) {
   align-items: center;
   justify-content: center;
   font-size: 12px;
-  color: #fff;
+  color: var(--on-accent);
   background: var(--text-3, #9aa0aa);
   flex-shrink: 0;
   z-index: 1;
 }
-.ac-node__dot.dot-confirmed { background: #16a34a; }
-.ac-node__dot.dot-submitted { background: #2563eb; }
-.ac-node__dot.dot-done { background: #0891b2; }
-.ac-node__dot.dot-pending { background: var(--text-3, #9aa0aa); }
+.ac-node__dot.dot-confirmed { background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); }
+.ac-node__dot.dot-submitted { background: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.ac-node__dot.dot-done { background: var(--role-mentor); box-shadow: 0 0 0 3px color-mix(in srgb, var(--role-mentor) 14%, transparent); }
+.ac-node__dot.dot-pending { background: var(--text-3, #9aa0aa); box-shadow: 0 0 0 3px var(--gray-soft); }
 .ac-node__line {
   width: 2px;
   flex: 1;
   min-height: 16px;
   background: var(--line, #e5e7eb);
 }
-.ac-node__line--done { background: #16a34a; }
+.ac-node__line--done { background: var(--success); }
 .ac-node__body {
   flex: 1;
   padding-bottom: 16px;
@@ -118,16 +118,16 @@ function tagClass(n) {
   font-size: 15px;
   font-weight: 600;
 }
-.ac-node__required { color: #ef4444; font-style: normal; }
+.ac-node__required { color: var(--danger); font-style: normal; }
 .ac-node__plan { font-size: 12px; color: var(--text-2, #6b7280); }
 .ac-node__tag {
   font-size: 12px;
   padding: 1px 8px;
   border-radius: 10px;
 }
-.tag-pending { background: #f3f4f6; color: #6b7280; }
-.tag-submitted { background: #eff6ff; color: #2563eb; }
-.tag-confirmed { background: #ecfdf5; color: #16a34a; }
+.tag-pending { background: var(--gray-soft); color: var(--text-3); }
+.tag-submitted { background: var(--primary-soft); color: var(--primary); }
+.tag-confirmed { background: var(--success-soft); color: var(--success); }
 .ac-node__actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
 .ac-node__detail {
   margin-top: 6px;
@@ -153,8 +153,8 @@ function tagClass(n) {
 .ac-node__reject {
   margin-top: 6px;
   font-size: 12px;
-  color: #dc2626;
-  background: #fef2f2;
+  color: var(--danger);
+  background: var(--danger-soft);
   border-radius: 6px;
   padding: 4px 8px;
 }

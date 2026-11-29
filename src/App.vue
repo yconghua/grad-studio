@@ -37,6 +37,13 @@ body,
 body {
   font-family: var(--font-family);
   color: var(--text);
-  background: var(--bg-page);
+  background-color: var(--bg-page);
+  /* 页面顶部两层极淡的品牌光晕：让白卡片“浮”起来，纯装饰、不参与布局 */
+  background-image:
+    radial-gradient(1200px 520px at 50% -240px, var(--bg-page-glow), transparent 70%),
+    radial-gradient(900px 420px at 100% 0, var(--bg-page-glow-2), transparent 72%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 </style>

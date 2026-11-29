@@ -514,7 +514,7 @@ async function remove() {
   background: var(--bg-card, #fff);
   border-left: 3px solid var(--border, #e5e7eb);
 }
-.stage-row--done { border-left-color: #16a34a; }
+.stage-row--done { border-left-color: var(--success); }
 .stage-row__main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .stage-idx {
   width: 18px; height: 18px; line-height: 18px; text-align: center;
@@ -526,10 +526,10 @@ async function remove() {
 .stage-note { font-size: 12px; color: var(--text-2, #6b7280); display: flex; gap: 12px; flex-wrap: wrap; padding-left: 26px; }
 .stage-meta { font-size: 11px; color: var(--text-3, #9aa0aa); padding-left: 26px; }
 .stage-actions { margin-left: auto; display: flex; gap: 6px; align-items: center; }
-.stage-hint { font-size: 12px; color: #d97706; }
+.stage-hint { font-size: 12px; color: var(--warning); }
 .stage-empty { font-size: 12px; color: var(--text-3, #9aa0aa); padding: 6px 0; }
-.tag-ok { background: #ecfdf5; color: #16a34a; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
-.tag-warn { background: #fffbeb; color: #d97706; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
-.tag-off { background: #f3f4f6; color: #6b7280; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
-.btn-danger { color: #dc2626; border-color: #fecaca; }
+.tag-ok { background: var(--success-soft); color: var(--success); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.tag-warn { background: var(--warning-soft); color: var(--warning); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.tag-off { background: var(--gray-soft); color: var(--text-3); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.btn-danger { color: var(--danger); border-color: #fecaca; }
 </style>

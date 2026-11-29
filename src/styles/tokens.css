@@ -1,35 +1,50 @@
-/* 设计令牌：语义变量（亮色基准值）；暗色覆盖见 themes/dark.css */
+/* 设计令牌：语义变量（亮色基准值）；暗色覆盖见 themes/dark.css
+ * 原则：颜色、圆角、阴影、字号只在此处定义，业务样式一律引用变量，不出现裸色 */
+
 :root {
+  color-scheme: light;
+
   /* ===== 语义色 ===== */
-  --bg-page: #f5f7fa;
+  --bg-page: #f5f7fb;
   --bg-card: #ffffff;
-  --bg-muted: #f7f8fa;
-  --bg-hover: #f5f7fa;
-  --bg-hover-soft: #fafbfc;
+  --bg-muted: #f4f6fb;
+  --bg-hover: #f1f4fd;
+  --bg-hover-soft: #f8faff;
+  --bg-page-glow: rgba(79, 110, 247, 0.07);
+  --bg-page-glow-2: rgba(124, 58, 237, 0.05);
   --primary: #4f6ef7;
   --primary-hover: #3d5cf0;
-  --primary-soft: #eef2ff;
+  --primary-soft: #edf1ff;
+  --primary-softer: rgba(79, 110, 247, 0.06);
+  --primary-glow: rgba(79, 110, 247, 0.18);
+  --accent-grad: linear-gradient(135deg, #5872f8 0%, #7c7bff 100%);
+  --accent-grad-soft: linear-gradient(135deg, rgba(79, 110, 247, 0.12) 0%, rgba(124, 123, 255, 0.12) 100%);
   --success: #16a34a;
-  --success-soft: #e6f7ee;
-  --warning: #ea8600;
-  --warning-soft: #fff4e5;
+  --success-soft: #e8f8ef;
+  --warning: #e08a06;
+  --warning-soft: #fff4e4;
   --danger: #e5484d;
-  --danger-soft: #fef0f0;
-  --danger-border: #f0c0c3;
-  --gray-soft: #f1f2f4;
+  --danger-soft: #fef1f1;
+  --danger-border: #f2c3c5;
+  --gray-soft: #f1f3f8;
   --unread: #ef4444;
-  --text: #1f2329;
-  --text-2: #4b5563;
-  --text-2-strong: #374151;
-  --text-3: #6b7280;
-  --muted: #8a919f;
-  --text-disabled: #9aa1ac;
-  --border: #e5e7eb;
-  --border-light: #f0f1f3;
-  --border-strong: #dcdfe6;
-  --border-hover: #c0c4cc;
-  --mask: rgba(0, 0, 0, 0.45);
+  --text: #1b2130;
+  --text-1: #1b2130;
+  --text-2: #4c5566;
+  --text-2-strong: #333c4d;
+  --text-3: #6b7385;
+  --muted: #8b93a5;
+  --text-disabled: #a3aaba;
+  --border: #e7eaf2;
+  --border-light: #f0f2f8;
+  --border-strong: #d8dde8;
+  --border-hover: #bfc6d4;
+  --line: #e7eaf2;
+  --mask: rgba(15, 23, 42, 0.45);
   --on-accent: #ffffff;
+
+  /* 兼容别名（历史页面里的 --line / --bg-2 引用） */
+  --bg-2: #f4f6fb;
 
   /* ===== 业务语义色（角色/状态） ===== */
   --role-super: #7c3aed;
@@ -38,10 +53,10 @@
   --role-student: #16a34a;
 
   /* ===== 圆角 ===== */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
   --radius-full: 999px;
 
   /* ===== 间距 ===== */
@@ -53,24 +68,37 @@
   --space-6: 24px;
   --space-7: 32px;
 
-  /* ===== 阴影 ===== */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
+  /* ===== 阴影（双层柔影，避免单层重阴影的“廉价感”） ===== */
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 28px -14px rgba(16, 24, 40, 0.12);
+  --shadow-md: 0 2px 6px rgba(16, 24, 40, 0.06), 0 16px 32px -16px rgba(16, 24, 40, 0.16);
+  --shadow-lg: 0 4px 12px rgba(16, 24, 40, 0.06), 0 32px 64px -24px rgba(16, 24, 40, 0.24);
+  --shadow-pop: 0 2px 8px rgba(16, 24, 40, 0.06), 0 20px 48px -20px rgba(16, 24, 40, 0.2);
+  --focus-ring: 0 0 0 3px rgba(79, 110, 247, 0.16);
+  --focus-ring-danger: 0 0 0 3px rgba(229, 72, 77, 0.16);
+
+  /* ===== 表格 ===== */
+  --th-bg: #fafbff;
+  --th-text: #495266;
+  --row-hover: #f5f8ff;
 
   /* ===== 字号 ===== */
   --fs-12: 12px;
   --fs-13: 13px;
   --fs-14: 14px;
+  --fs-15: 15px;
   --fs-16: 16px;
   --fs-20: 20px;
   --fs-24: 24px;
+  --fs-28: 28px;
   --fs-32: 32px;
 
   /* ===== 字体 ===== */
   --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
   --font-mono: Consolas, 'Courier New', monospace;
+  --font-num: 'Segoe UI', 'SF Pro Display', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 
   /* ===== 布局尺寸 ===== */
   --side-width: 200px;
@@ -79,6 +107,8 @@
 
   /* ===== 过渡 ===== */
   --transition-fast: 0.15s;
+  --ease-out: cubic-bezier(0.22, 0.8, 0.28, 1);
+  --dur: 0.18s;
 }
 
 /* ===== 全局滚动条（滑块色随主题变量） ===== */
@@ -87,14 +117,25 @@
   height: 10px;
 }
 ::-webkit-scrollbar-track {
-  background: var(--bg-page);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: 5px;
+  background-color: color-mix(in srgb, var(--border-strong) 80%, transparent);
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--border-hover);
+  background-color: var(--border-hover);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* ===== 文本选中 ===== */
+::selection {
+  background: var(--primary-glow);
+  color: inherit;
 }
 
 /* ===== 主题切换瞬态过渡：切换瞬间给 <html> 加此类，仅过渡颜色属性 ===== */

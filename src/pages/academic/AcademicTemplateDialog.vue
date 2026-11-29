@@ -263,9 +263,9 @@ function close() {
   cursor: pointer;
 }
 .tpl-tab--active {
-  background: #2563eb;
-  border-color: #2563eb;
-  color: #fff;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-accent);
 }
 .tpl-toolbar {
   display: flex;
@@ -278,10 +278,10 @@ function close() {
   display: block;
   margin: 0 0 10px;
   padding: 8px 12px;
-  background: #fef3c7;
-  border: 1px solid #fcd34d;
+  background: var(--warning-soft);
+  border: 1px solid color-mix(in srgb, var(--warning) 42%, transparent);
   border-radius: 6px;
-  color: #92400e;
+  color: var(--warning);
 }
 .tpl-form {
   border: 1px solid var(--line, #e5e7eb);
@@ -306,7 +306,7 @@ function close() {
   color: var(--text-3, #9aa0aa);
   line-height: 18px;
 }
-.tag-ok { background: #ecfdf5; color: #16a34a; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
-.tag-off { background: #f3f4f6; color: #6b7280; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
-.btn-danger { color: #dc2626; border-color: #fecaca; }
+.tag-ok { background: var(--success-soft); color: var(--success); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.tag-off { background: var(--gray-soft); color: var(--text-3); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.btn-danger { color: var(--danger); border-color: var(--danger-border); }
 </style>

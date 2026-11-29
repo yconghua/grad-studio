@@ -71,22 +71,22 @@ const desc = computed(() => meta.value.desc)
 .guide-card {
   max-width: 460px;
   background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 40px 44px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-xl);
+  padding: 44px 48px;
   text-align: center;
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-card);
 }
 .guide-title {
   margin: 0 0 14px;
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
   color: var(--text);
 }
 .guide-desc {
   margin: 0;
   font-size: 14px;
-  line-height: 1.8;
+  line-height: 1.85;
   color: var(--text-3);
 }
 .guide-actions {

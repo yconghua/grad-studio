@@ -16,7 +16,7 @@ import { toastState } from '../../composables/useToast'
 <style scoped>
 .app-toast-wrap {
   position: fixed;
-  top: 56px;
+  top: 60px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 3000;
@@ -29,31 +29,32 @@ import { toastState } from '../../composables/useToast'
 .app-toast {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 9px 18px;
-  border-radius: 10px;
+  gap: 9px;
+  padding: 10px 18px;
+  border-radius: var(--radius-lg);
   font-size: 13px;
   color: var(--text);
   background: var(--bg-card);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-md);
+  border: 1px solid var(--border-light);
+  box-shadow: var(--shadow-pop);
 }
 .toast-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 14%, transparent);
 }
-.toast-success .toast-dot { background: var(--success); }
-.toast-error .toast-dot { background: var(--danger); }
-.toast-info .toast-dot { background: var(--primary); }
+.toast-success .toast-dot { background: var(--success); color: var(--success); }
+.toast-error .toast-dot { background: var(--danger); color: var(--danger); }
+.toast-info .toast-dot { background: var(--primary); color: var(--primary); }
 .toast-enter-active,
 .toast-leave-active {
-  transition: all 0.25s ease;
+  transition: opacity 0.24s var(--ease-out), transform 0.24s var(--ease-out);
 }
 .toast-enter-from,
 .toast-leave-to {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translateY(-10px) scale(0.98);
 }
 </style>

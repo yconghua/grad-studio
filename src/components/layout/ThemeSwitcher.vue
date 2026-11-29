@@ -30,19 +30,24 @@ const options = [
 .theme-switcher {
   display: flex;
   gap: 2px;
-  padding: 2px;
-  background: var(--bg-hover);
-  border: 1px solid var(--border);
+  padding: 3px;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--bg-muted);
+  border: 1px solid var(--border-light);
   border-radius: var(--radius-full);
 }
 .ts-item {
+  flex: 1;
   border: none;
   background: none;
-  padding: 4px 10px;
+  padding: 5px 6px;
   border-radius: var(--radius-full);
   font-size: 12px;
-  color: var(--text-2);
+  font-family: inherit;
+  color: var(--text-3);
   cursor: pointer;
+  transition: background var(--dur) var(--ease-out), color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
 }
 .ts-item:hover {
   color: var(--text);
@@ -50,7 +55,7 @@ const options = [
 .ts-item.active {
   background: var(--bg-card);
   color: var(--primary);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-xs);
   font-weight: 600;
 }
 </style>

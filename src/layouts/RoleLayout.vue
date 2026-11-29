@@ -378,33 +378,39 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  background: var(--bg-page);
+  /* 透明底色：让 body 上的品牌光晕透上来，页面背景不再是一块死板灰 */
+  background: transparent;
 }
 .topbar {
   flex-shrink: 0;
   height: 56px;
+  position: relative;
+  z-index: 10;
   background: var(--bg-card);
   border-bottom: 1px solid var(--border);
+  box-shadow: var(--shadow-xs);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
+  padding: 0 18px 0 20px;
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   min-width: 0;
 }
 .brand-logo {
   width: 30px;
   height: 30px;
   object-fit: contain;
+  border-radius: 8px;
 }
 .brand-name {
   min-width: 0;
   font-size: 15px;
   font-weight: 700;
+  letter-spacing: 0.3px;
   color: var(--text);
   white-space: nowrap;
 }
@@ -412,16 +418,17 @@ onUnmounted(() => {
   flex-shrink: 0;
   width: 32px;
   height: 32px;
+  margin-left: 2px;
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--text-2);
+  color: var(--text-3);
   font-size: 15px;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--dur) var(--ease-out), color var(--dur) var(--ease-out);
 }
 .side-toggle:hover {
   background: var(--bg-hover);
@@ -487,6 +494,7 @@ onUnmounted(() => {
   height: 100%;
   cursor: col-resize;
   z-index: 20;
+  border-radius: 3px;
 }
 .side-resizer:hover {
   background: var(--primary-soft);
@@ -496,25 +504,27 @@ onUnmounted(() => {
   padding: 12px 10px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   overflow-y: auto;
 }
 .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 14px;
-  border-radius: 8px;
-  font-size: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
   color: var(--text-2);
   text-decoration: none;
-  transition: background 0.15s;
+  transition: background var(--dur) var(--ease-out), color var(--dur) var(--ease-out);
 }
 .nav-icon {
   flex-shrink: 0;
   font-size: 16px;
   color: var(--text-3);
+  transition: color var(--dur) var(--ease-out);
 }
 .nav-item:hover .nav-icon,
 .nav-item.active .nav-icon {
@@ -544,15 +554,27 @@ onUnmounted(() => {
   background: var(--bg-hover);
   color: var(--text);
 }
+/* 激活项：左侧渐变指示条 + 淡主色底，比整块实色更轻 */
 .nav-item.active {
   background: var(--primary-soft);
   color: var(--primary);
   font-weight: 600;
 }
+.nav-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 18px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent-grad);
+}
 .side-foot {
   flex-shrink: 0;
-  padding: 10px;
-  border-top: 1px solid var(--border);
+  padding: 12px 10px;
+  border-top: 1px solid var(--border-light);
   display: flex;
   justify-content: center;
 }
@@ -560,6 +582,7 @@ onUnmounted(() => {
   flex: 1;
   min-width: 0;
   overflow: auto;
+  background: transparent;
 }
 .content.is-chat {
   overflow: hidden;

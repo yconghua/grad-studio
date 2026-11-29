@@ -52,8 +52,8 @@ defineExpose({ focus: () => taEl.value && taEl.value.focus() })
 
 <style scoped>
 .chat-input-box {
-  border-top: 1px solid var(--border);
-  padding: 10px 14px 12px;
+  border-top: 1px solid var(--border-light);
+  padding: 12px 16px 14px;
   background: var(--bg-card);
 }
 .chat-textarea {
@@ -62,14 +62,24 @@ defineExpose({ focus: () => taEl.value && taEl.value.focus() })
   resize: none;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  padding: 8px 10px;
+  padding: 9px 11px;
   font-size: 14px;
   font-family: inherit;
+  color: var(--text);
+  background: var(--bg-card);
   outline: none;
   box-sizing: border-box;
+  transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+}
+.chat-textarea::placeholder {
+  color: var(--text-disabled);
+}
+.chat-textarea:hover {
+  border-color: var(--border-hover);
 }
 .chat-textarea:focus {
   border-color: var(--primary);
+  box-shadow: var(--focus-ring);
 }
 .chat-textarea[disabled] {
   background: var(--bg-muted);

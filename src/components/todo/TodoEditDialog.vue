@@ -260,9 +260,9 @@ async function close() {
 .priority-group { display: flex; gap: 16px; padding-top: 8px; }
 .prio-item { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; }
 .prio-tag { padding: 1px 10px; border-radius: 10px; font-size: 12px; }
-.prio-tag.low { background: #ecfdf5; color: #16a34a; }
-.prio-tag.medium { background: #fffbeb; color: #d97706; }
-.prio-tag.high { background: #fef2f2; color: #dc2626; }
+.prio-tag.low { background: var(--success-soft); color: var(--success); }
+.prio-tag.medium { background: var(--warning-soft); color: var(--warning); }
+.prio-tag.high { background: var(--danger-soft); color: var(--danger); }
 .due-group { display: flex; align-items: center; gap: 12px; flex: 1; }
 .all-day { display: flex; align-items: center; gap: 4px; font-size: 13px; cursor: pointer; white-space: nowrap; }
 .due-hint { margin-top: -6px; padding-left: 84px; font-size: 12px; color: var(--muted); }

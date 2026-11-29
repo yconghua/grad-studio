@@ -901,7 +901,9 @@ async function onDeleteConfirmed(id) {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background-color: var(--bg-page);
+  /* 透明底：继承 body 的品牌光晕，与内页同一套背景语言 */
+  background-color: transparent;
+  color: var(--text);
   overflow: auto;
 }
 .login-main {
@@ -917,7 +919,11 @@ async function onDeleteConfirmed(id) {
   display: flex;
   align-items: center;
   overflow: hidden;
-  background: linear-gradient(135deg, var(--bg-page) 0%, var(--primary-soft) 100%);
+  /* 双色柔和渐变：冷白 → 主色淡雾，避免整块纯色带来的“模板感” */
+  background:
+    radial-gradient(720px 520px at 18% 22%, var(--primary-softer), transparent 62%),
+    radial-gradient(560px 420px at 82% 78%, var(--bg-page-glow-2), transparent 68%),
+    linear-gradient(155deg, var(--bg-page) 0%, var(--primary-soft) 100%);
   min-width: 0;
 }
 .brand-inner {
@@ -962,12 +968,16 @@ async function onDeleteConfirmed(id) {
 }
 .brand-slogan {
   margin: 0;
-  max-width: 520px;
-  font-size: 28px;
+  max-width: 560px;
+  font-size: 30px;
   font-weight: 800;
-  line-height: 1.6;
-  letter-spacing: 1px;
-  color: var(--text);
+  line-height: 1.55;
+  letter-spacing: 0.6px;
+  /* 标题渐变文字：从墨色过渡到主色，作为首屏唯一的“彩色重音” */
+  background: linear-gradient(120deg, var(--text) 38%, var(--primary) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 /* 背景装饰：极淡圆环（primary 低透明度，仅增加层次） */
 .brand-rings {
@@ -1003,12 +1013,12 @@ async function onDeleteConfirmed(id) {
   min-width: 0;
 }
 .login-card {
-  width: 360px;
+  width: 372px;
   max-width: 100%;
   background: var(--bg-card);
   border: 1px solid var(--border-light);
   border-radius: var(--radius-xl);
-  padding: 32px 30px 20px;
+  padding: 34px 32px 22px;
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
@@ -1029,16 +1039,18 @@ async function onDeleteConfirmed(id) {
 .login-tab {
   border: none;
   background: none;
-  padding: 4px 0 6px;
+  padding: 4px 0 7px;
   font-size: 15px;
   font-weight: 600;
+  font-family: inherit;
   color: var(--muted);
   cursor: pointer;
   border-bottom: 2px solid transparent;
-  transition: color 0.2s, border-color 0.2s;
+  margin-bottom: -1px;
+  transition: color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
 }
 .login-tab.active {
-  color: var(--text);
+  color: var(--primary);
   border-bottom-color: var(--primary);
 }
 .login-tab:hover {
@@ -1136,14 +1148,24 @@ async function onDeleteConfirmed(id) {
   height: 42px;
   padding: 0 12px;
   font-size: 14px;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--bg-card);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   outline: none;
   box-sizing: border-box;
-  transition: border-color 0.2s;
+  transition: border-color var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
+}
+.field-input::placeholder {
+  color: var(--text-disabled);
+}
+.field-input:hover {
+  border-color: var(--border-hover);
 }
 .field-input:focus {
   border-color: var(--primary);
+  box-shadow: var(--focus-ring);
 }
 /* 数据库未连接时输入框灰置 */
 .field-input:disabled {
@@ -1198,23 +1220,34 @@ async function onDeleteConfirmed(id) {
 .submit-btn {
   width: 100%;
   height: 44px;
-  margin-top: 14px;
-  border: none;
+  margin-top: 16px;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 100%);
+  background: var(--accent-grad);
   color: var(--on-accent);
   font-size: 15px;
   font-weight: 600;
+  font-family: inherit;
   letter-spacing: 4px;
   cursor: pointer;
-  transition: opacity 0.2s;
+  box-shadow: 0 4px 14px -4px var(--primary-glow);
+  transition: filter var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
 }
 .submit-btn:hover {
-  opacity: 0.92;
+  filter: brightness(1.06);
+  box-shadow: 0 8px 22px -6px var(--primary-glow);
+}
+.submit-btn:active {
+  transform: translateY(1px);
+}
+.submit-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring), 0 4px 14px -4px var(--primary-glow);
 }
 .submit-btn:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
+  box-shadow: none;
 }
 /* 记住我：勾选行（复用协议勾选样式） */
 .remember-row {

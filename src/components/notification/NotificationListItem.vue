@@ -53,22 +53,37 @@ const typeName = computed(() => {
 
 <style scoped>
 .notification-item {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 12px;
   padding: 14px 16px;
   background: var(--bg-card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   cursor: pointer;
-  transition: box-shadow 0.15s, background 0.15s;
+  overflow: hidden;
+  transition: box-shadow var(--dur) var(--ease-out), background var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
 }
 .notification-item:hover {
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-card);
+  border-color: color-mix(in srgb, var(--primary) 22%, var(--border));
+  transform: translateY(-1px);
 }
+/* 未读态：左侧主色指示条 + 更淡的主色底，与侧栏激活项同一视觉语言 */
 .notification-item.unread {
-  background: var(--primary-soft);
+  background: color-mix(in srgb, var(--primary-soft) 55%, var(--bg-card));
   border-color: var(--border);
+}
+.notification-item.unread::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent-grad);
 }
 .item-icon {
   flex-shrink: 0;
@@ -77,7 +92,7 @@ const typeName = computed(() => {
   border-radius: var(--radius-md);
   background: var(--primary-soft);
   color: var(--primary);
-  font-size: 18px;
+  font-size: 17px;
   line-height: 36px;
   text-align: center;
 }

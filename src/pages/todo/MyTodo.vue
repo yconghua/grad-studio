@@ -308,25 +308,25 @@ useAutoRefresh(refreshAll)
 .view-tabs button:hover { background: var(--bg-hover); }
 .view-tabs button.on { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
 .tbl-wrap tr { cursor: pointer; }
-.tbl-wrap tr:hover td { background: var(--bg-hover, #f3f4f6); }
+.tbl-wrap tr:hover td { background: var(--row-hover); }
 .todo-title-done { text-decoration: line-through; color: var(--text-3, #9aa0aa); }
 .due-overdue { color: var(--danger); font-weight: 600; }
 .scope-metrics { display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--text-2, #6b7280); }
 .scope-metrics span { display: flex; align-items: baseline; gap: 4px; }
 .card-loading { padding: 30px; text-align: center; color: var(--text-3, #9aa0aa); }
 .prio-tag { padding: 1px 10px; border-radius: 10px; font-size: 12px; }
-.prio-tag.low { background: #ecfdf5; color: #16a34a; }
-.prio-tag.medium { background: #fffbeb; color: #d97706; }
-.prio-tag.high { background: #fef2f2; color: #dc2626; }
+.prio-tag.low { background: var(--success-soft); color: var(--success); }
+.prio-tag.medium { background: var(--warning-soft); color: var(--warning); }
+.prio-tag.high { background: var(--danger-soft); color: var(--danger); }
 .src-tag { padding: 1px 8px; border-radius: 10px; font-size: 12px; cursor: pointer; }
-.src-tag.task { background: #eff6ff; color: #2563eb; }
-.src-tag.meeting { background: #f5f3ff; color: #7c3aed; }
-.src-tag.report { background: #f0fdf4; color: #16a34a; }
-.src-tag.notice { background: #fffbeb; color: #d97706; }
+.src-tag.task { background: var(--primary-soft); color: var(--primary); }
+.src-tag.meeting { background: color-mix(in srgb, var(--role-super) 12%, transparent); color: var(--role-super); }
+.src-tag.report { background: var(--success-soft); color: var(--success); }
+.src-tag.notice { background: var(--warning-soft); color: var(--warning); }
 .src-tag:hover { filter: brightness(0.94); }
 .muted { color: var(--text-3, #9aa0aa); font-size: 12px; }
-.tag-ok { background: #ecfdf5; color: #16a34a; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
-.tag-off { background: #f3f4f6; color: #6b7280; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.tag-ok { background: var(--success-soft); color: var(--success); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.tag-off { background: var(--gray-soft); color: var(--text-3); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
 .op-col { white-space: nowrap; }
 .op-col .ops { gap: 6px; }
 </style>

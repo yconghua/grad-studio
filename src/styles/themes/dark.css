@@ -1,38 +1,63 @@
-/* 暗色主题：覆盖全部语义变量（只调亮度，不换语义） */
+/* 暗色主题：覆盖全部语义变量（只调亮度，不换语义）
+ * 新增令牌必须在此同步，否则暗色下会退回亮色值 */
+
 [data-theme='dark'] {
-  --bg-page: #101318;
-  --bg-card: #1a1e27;
-  --bg-muted: #232833;
-  --bg-hover: #1d222d;
-  --bg-hover-soft: #212631;
+  color-scheme: dark;
+
+  --bg-page: #0e1218;
+  --bg-card: #171c24;
+  --bg-muted: #1e242e;
+  --bg-hover: #1c2431;
+  --bg-hover-soft: #202834;
+  --bg-page-glow: rgba(109, 139, 255, 0.1);
+  --bg-page-glow-2: rgba(139, 124, 255, 0.06);
   --primary: #6d8bff;
   --primary-hover: #82a0ff;
-  --primary-soft: rgba(109, 139, 255, 0.16);
+  --primary-soft: rgba(109, 139, 255, 0.14);
+  --primary-softer: rgba(109, 139, 255, 0.07);
+  --primary-glow: rgba(109, 139, 255, 0.28);
+  --accent-grad: linear-gradient(135deg, #6d8bff 0%, #9a8bff 100%);
+  --accent-grad-soft: linear-gradient(135deg, rgba(109, 139, 255, 0.16) 0%, rgba(154, 139, 255, 0.16) 100%);
   --success: #34d399;
-  --success-soft: rgba(52, 211, 153, 0.15);
+  --success-soft: rgba(52, 211, 153, 0.14);
   --warning: #fbbf24;
-  --warning-soft: rgba(251, 191, 36, 0.15);
+  --warning-soft: rgba(251, 191, 36, 0.14);
   --danger: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.15);
-  --danger-border: rgba(248, 113, 113, 0.4);
-  --gray-soft: #262b36;
+  --danger-soft: rgba(248, 113, 113, 0.14);
+  --danger-border: rgba(248, 113, 113, 0.38);
+  --gray-soft: #232a36;
   --unread: #f87171;
-  --text: #f3f4f6;
-  --text-2: #c7ccd6;
-  --text-2-strong: #d6dbe4;
-  --text-3: #9aa3b2;
-  --muted: #8a93a3;
-  --text-disabled: #6b7484;
-  --border: #2b3140;
-  --border-light: #252b38;
-  --border-strong: #3a4254;
+  --text: #f2f4f8;
+  --text-1: #f2f4f8;
+  --text-2: #c3cad8;
+  --text-2-strong: #d5dbe6;
+  --text-3: #98a2b3;
+  --muted: #8791a3;
+  --text-disabled: #6c7687;
+  --border: #29303d;
+  --border-light: #232a35;
+  --border-strong: #384152;
   --border-hover: #4a5468;
-  --mask: rgba(0, 0, 0, 0.6);
+  --line: #29303d;
+  --mask: rgba(3, 6, 12, 0.62);
+  --on-accent: #ffffff;
+  --bg-2: #1e242e;
+
   --role-super: #a78bfa;
   --role-group: #60a5fa;
   --role-mentor: #22d3ee;
   --role-student: #34d399;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
-  --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 14px 32px -16px rgba(0, 0, 0, 0.65);
+  --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.38), 0 18px 36px -18px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 4px 14px rgba(0, 0, 0, 0.42), 0 36px 72px -28px rgba(0, 0, 0, 0.8);
+  --shadow-pop: 0 2px 10px rgba(0, 0, 0, 0.4), 0 24px 52px -22px rgba(0, 0, 0, 0.75);
+  --focus-ring: 0 0 0 3px rgba(109, 139, 255, 0.3);
+  --focus-ring-danger: 0 0 0 3px rgba(248, 113, 113, 0.3);
+
+  --th-bg: #1b212b;
+  --th-text: #b9c2d2;
+  --row-hover: #1f2735;
 }

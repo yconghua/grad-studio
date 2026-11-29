@@ -197,14 +197,14 @@ useAutoRefresh(refreshAll)
   display: inline-block;
   vertical-align: middle;
 }
-.bar__fill { height: 100%; border-radius: 3px; background: #2563eb; }
+.bar__fill { height: 100%; border-radius: 3px; background: var(--primary); }
 .bar__text { font-size: 11px; color: var(--text-2, #6b7280); margin-left: 6px; }
-.overdue { color: #dc2626; font-weight: 600; }
+.overdue { color: var(--danger); font-weight: 600; }
 .scope-label { font-size: 13px; color: var(--text-2, #6b7280); white-space: nowrap; }
 .page-actions { margin-left: auto; display: flex; gap: 12px; }
 .scope-metrics { display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--text-2, #6b7280); }
 .scope-metrics span { display: flex; align-items: baseline; gap: 4px; }
 .card-loading { padding: 30px; text-align: center; color: var(--text-3, #9aa0aa); }
 .tbl-wrap tr { cursor: pointer; }
-.tbl-wrap tr:hover td { background: var(--bg-hover, #f3f4f6); }
+.tbl-wrap tr:hover td { background: var(--row-hover); }
 </style>

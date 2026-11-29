@@ -162,12 +162,12 @@ watch(
 <style scoped>
 .tabbar {
   flex-shrink: 0;
-  height: 36px;
+  height: 38px;
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 8px;
-  background: var(--bg-card);
+  padding: 0 10px;
+  background: color-mix(in srgb, var(--bg-card) 92%, var(--bg-page));
   border-bottom: 1px solid var(--border);
   overflow-x: hidden;
   overflow-y: hidden;
@@ -184,22 +184,35 @@ watch(
   flex: 0 1 150px;
   min-width: 64px;
   max-width: 150px;
-  height: 26px;
+  height: 28px;
   display: flex;
   align-items: center;
   gap: 4px;
-  padding: 0 4px 0 10px;
-  border-radius: 6px;
+  padding: 0 4px 0 11px;
+  border-radius: 8px;
   border: 1px solid transparent;
   box-sizing: border-box;
-  font-size: 12px;
-  color: var(--text-2);
+  font-size: 12.5px;
+  color: var(--text-3);
   cursor: pointer;
   user-select: none;
+  transition: background var(--dur) var(--ease-out), color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out);
 }
 .tab-item.is-pinned {
   /* 固定标签（工作台）宽度随内容，不撑满 150px 基础宽度 */
   flex: 0 0 auto;
+  position: relative;
+  color: var(--text-2);
+  font-weight: 500;
+}
+/* 固定标签前的渐变圆点：与侧栏激活指示条同一视觉语言 */
+.tab-item.is-pinned::before {
+  content: '';
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-grad);
 }
 .tab-item:hover {
   background: var(--bg-hover);
@@ -210,8 +223,10 @@ watch(
   flex: 0 0 auto;
   max-width: 200px;
   background: var(--primary-soft);
+  border-color: color-mix(in srgb, var(--primary) 16%, transparent);
   color: var(--primary);
   font-weight: 600;
+  box-shadow: var(--shadow-xs);
 }
 .tab-title {
   flex: 1;
@@ -229,15 +244,16 @@ watch(
   justify-content: center;
   border: none;
   background: transparent;
-  border-radius: 4px;
+  border-radius: 5px;
   color: var(--muted);
   font-size: 10px;
   cursor: pointer;
   padding: 0;
+  transition: background var(--dur) var(--ease-out), color var(--dur) var(--ease-out);
 }
 .tab-close:hover {
-  background: var(--border-strong);
-  color: var(--text);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--primary);
 }
 /* sortablejs 拖拽过程样式（克隆元素在 scoped 外，用 :deep 命中） */
 :deep(.sortable-ghost) {

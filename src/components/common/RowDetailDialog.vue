@@ -60,9 +60,9 @@ function close() {
 <style scoped>
 .d-row {
   display: flex;
-  gap: 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border-light);
+  gap: 14px;
+  padding: 9px 0;
+  border-bottom: 1px dashed var(--border-light);
   font-size: 13px;
 }
 .d-row:last-child {
@@ -71,7 +71,7 @@ function close() {
 .d-label {
   flex-shrink: 0;
   width: 110px;
-  color: var(--text-disabled);
+  color: var(--muted);
 }
 .d-value {
   flex: 1;
@@ -79,5 +79,6 @@ function close() {
   color: var(--text);
   word-break: break-word;
   white-space: pre-wrap;
+  line-height: 1.7;
 }
 </style>

@@ -213,14 +213,16 @@ async function doLogout() {
   border: none;
   background: none;
   cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 8px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 10px;
+  transition: background var(--dur) var(--ease-out);
 }
 .trigger:hover {
   background: var(--bg-hover);
 }
 .uname {
   font-size: 13px;
+  font-weight: 500;
   color: var(--text);
   max-width: 120px;
   overflow: hidden;
@@ -228,23 +230,23 @@ async function doLogout() {
   white-space: nowrap;
 }
 .caret {
-  color: var(--muted);
+  color: var(--text-3);
   font-size: 12px;
 }
 .menu {
   position: absolute;
   right: 0;
   top: calc(100% + 6px);
-  width: 190px;
+  width: 196px;
   background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-pop);
   z-index: 300;
   overflow: hidden;
 }
 .menu-user {
-  padding: 12px 14px;
+  padding: 13px 15px;
   border-bottom: 1px solid var(--border-light);
   background: var(--bg-hover-soft);
 }

@@ -358,15 +358,16 @@ useAutoRefresh(refreshAll)
 .ac-progress {
   width: 100%;
   height: 8px;
-  margin: 6px 0 4px;
-  border-radius: 4px;
-  background: var(--line, #e5e7eb);
+  margin: 8px 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--bg-muted);
+  border: 1px solid var(--border-light);
   overflow: hidden;
 }
 .ac-progress__bar {
   height: 100%;
-  border-radius: 4px;
-  background: var(--primary, #2563eb);
-  transition: width 0.3s ease;
+  border-radius: var(--radius-full);
+  background: var(--accent-grad);
+  transition: width 0.35s var(--ease-out);
 }
 </style>

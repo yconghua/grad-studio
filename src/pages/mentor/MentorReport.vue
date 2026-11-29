@@ -646,7 +646,7 @@ useAutoRefresh(() => {
 .score-btn.on {
   background: var(--primary);
   border-color: var(--primary);
-  color: #fff;
+  color: var(--on-accent);
 }
 .comment-input {
   min-height: 80px;

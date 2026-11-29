@@ -26,28 +26,30 @@ function goHome() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg-page);
+  background: transparent;
   padding: 24px;
   box-sizing: border-box;
 }
 .nf-card {
   background: var(--bg-card);
-  border-radius: 16px;
-  box-shadow: var(--shadow-md);
-  padding: 48px 56px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
+  padding: 52px 60px;
   text-align: center;
   max-width: 480px;
   width: 100%;
 }
 .nf-code {
-  font-size: 72px;
-  font-weight: 700;
+  font-size: 76px;
+  font-weight: 800;
   line-height: 1;
-  background: linear-gradient(135deg, var(--primary) 0%, var(--success) 100%);
+  letter-spacing: -2px;
+  background: var(--accent-grad);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 .nf-title {
   margin: 0 0 10px;
@@ -59,22 +61,25 @@ function goHome() {
   margin: 0 0 28px;
   font-size: 14px;
   color: var(--muted);
-  line-height: 1.7;
+  line-height: 1.75;
 }
 .nf-btn {
   height: 42px;
   padding: 0 32px;
-  border: none;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: linear-gradient(135deg, var(--primary) 0%, var(--success) 100%);
+  background: var(--accent-grad);
   color: var(--on-accent);
   font-size: 14px;
   font-weight: 600;
+  font-family: inherit;
   letter-spacing: 2px;
   cursor: pointer;
-  transition: opacity 0.2s;
+  box-shadow: 0 4px 14px -4px var(--primary-glow);
+  transition: filter var(--dur) var(--ease-out), box-shadow var(--dur) var(--ease-out);
 }
 .nf-btn:hover {
-  opacity: 0.92;
+  filter: brightness(1.06);
+  box-shadow: 0 8px 22px -6px var(--primary-glow);
 }
 </style>

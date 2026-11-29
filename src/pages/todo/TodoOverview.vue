@@ -219,15 +219,15 @@ useAutoRefresh(refreshAll)
 .card-loading { padding: 30px; text-align: center; color: var(--text-3, #9aa0aa); }
 .due-overdue { color: var(--danger); font-weight: 600; }
 .prio-tag { padding: 1px 10px; border-radius: 10px; font-size: 12px; }
-.prio-tag.low { background: #ecfdf5; color: #16a34a; }
-.prio-tag.medium { background: #fffbeb; color: #d97706; }
-.prio-tag.high { background: #fef2f2; color: #dc2626; }
+.prio-tag.low { background: var(--success-soft); color: var(--success); }
+.prio-tag.medium { background: var(--warning-soft); color: var(--warning); }
+.prio-tag.high { background: var(--danger-soft); color: var(--danger); }
 .src-tag { padding: 1px 8px; border-radius: 10px; font-size: 12px; }
-.src-tag.task { background: #eff6ff; color: #2563eb; }
-.src-tag.meeting { background: #f5f3ff; color: #7c3aed; }
-.src-tag.report { background: #f0fdf4; color: #16a34a; }
-.src-tag.notice { background: #fffbeb; color: #d97706; }
+.src-tag.task { background: var(--primary-soft); color: var(--primary); }
+.src-tag.meeting { background: color-mix(in srgb, var(--role-super) 12%, transparent); color: var(--role-super); }
+.src-tag.report { background: var(--success-soft); color: var(--success); }
+.src-tag.notice { background: var(--warning-soft); color: var(--warning); }
 .muted { color: var(--text-3, #9aa0aa); font-size: 12px; }
-.tag-ok { background: #ecfdf5; color: #16a34a; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
-.tag-off { background: #f3f4f6; color: #6b7280; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.tag-ok { background: var(--success-soft); color: var(--success); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.tag-off { background: var(--gray-soft); color: var(--text-3); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
 </style>

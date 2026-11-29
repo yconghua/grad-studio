@@ -125,7 +125,7 @@ async function save() {
   padding: 8px 12px;
   margin-bottom: 14px;
 }
-.ac-node-info__required { color: #ef4444; font-weight: 600; }
+.ac-node-info__required { color: var(--danger); font-weight: 600; }
 .ac-node-info__optional { color: var(--text-3, #9aa0aa); }
 .form-tip {
   flex: 1 1 100%;

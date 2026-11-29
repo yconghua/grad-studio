@@ -341,9 +341,9 @@ onMounted(load)
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cal-todo.low { background: #ecfdf5; color: #16a34a; }
-.cal-todo.medium { background: #fffbeb; color: #d97706; }
-.cal-todo.high { background: #fef2f2; color: #dc2626; }
+.cal-todo.low { background: var(--success-soft); color: var(--success); }
+.cal-todo.medium { background: var(--warning-soft); color: var(--warning); }
+.cal-todo.high { background: var(--danger-soft); color: var(--danger); }
 .cal-todo.done { text-decoration: line-through; opacity: 0.6; }
 .cal-legend {
   display: flex;
@@ -354,8 +354,8 @@ onMounted(load)
 }
 .cal-legend span { display: flex; align-items: center; gap: 5px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.dot.low { background: #16a34a; }
-.dot.medium { background: #d97706; }
-.dot.high { background: #dc2626; }
+.dot.low { background: var(--success); }
+.dot.medium { background: var(--warning); }
+.dot.high { background: var(--danger); }
 .legend-tip { margin-left: auto; color: var(--text-3); }
 </style>

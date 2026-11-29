@@ -144,6 +144,6 @@ useAutoRefresh(load)
 
 <style scoped>
 .tbl-wrap tr { cursor: pointer; }
-.tbl-wrap tr:hover td { background: var(--bg-hover, #f3f4f6); }
+.tbl-wrap tr:hover td { background: var(--row-hover); }
 .page-actions { margin-left: auto; display: flex; gap: 12px; }
 </style>

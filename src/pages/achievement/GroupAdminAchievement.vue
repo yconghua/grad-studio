@@ -196,12 +196,12 @@ useAutoRefresh(refreshAll)
 <style scoped>
 .page-actions { margin-left: auto; display: flex; gap: 10px; }
 .tbl-wrap tr { cursor: pointer; }
-.tbl-wrap tr:hover td { background: var(--bg-hover, #f3f4f6); }
+.tbl-wrap tr:hover td { background: var(--row-hover); }
 .scope-label { font-size: 13px; color: var(--text-2, #6b7280); white-space: nowrap; }
 .scope-metrics { display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--text-2, #6b7280); }
 .scope-metrics span { display: flex; align-items: baseline; gap: 4px; }
 .card-loading { padding: 30px; text-align: center; color: var(--text-3, #9aa0aa); }
-.tag-ok { background: #ecfdf5; color: #16a34a; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
-.tag-warn { background: #fffbeb; color: #d97706; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
-.tag-off { background: #f3f4f6; color: #6b7280; font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.tag-ok { background: var(--success-soft); color: var(--success); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.tag-warn { background: var(--warning-soft); color: var(--warning); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
+.tag-off { background: var(--gray-soft); color: var(--text-3); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
 </style>

@@ -90,17 +90,19 @@ function timeText(ts) {
 }
 .msg-bubble {
   max-width: 68%;
-  padding: 8px 12px;
-  border-radius: var(--radius-lg);
+  padding: 9px 13px;
+  border-radius: 14px;
   background: var(--bg-card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-light);
+  box-shadow: var(--shadow-xs);
   word-break: break-word;
   white-space: pre-wrap;
 }
 .msg-row.mine .msg-bubble {
-  background: var(--primary);
-  border-color: var(--primary);
+  background: var(--accent-grad);
+  border-color: transparent;
   color: var(--on-accent);
+  box-shadow: 0 2px 8px -2px var(--primary-glow);
 }
 .msg-content {
   font-size: 14px;
