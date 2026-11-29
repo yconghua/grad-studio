@@ -1,11 +1,21 @@
 <template>
   <div v-if="visible" class="modal-mask" @click.self="close">
     <div class="modal sm">
-      <div class="modal-head">
-        <h3>填写「{{ nodeName }}」</h3>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">成果进度</div>
+          <h3 class="hero-title">{{ record ? '修改' : '填写' }}「{{ nodeName }}」</h3>
+          <div class="meta-chips">
+            <span class="chip primary">{{ record ? '修改已有记录' : '首次填写' }}</span>
+            <span v-if="rejectReason" class="chip danger">曾被退回</span>
+          </div>
+        </div>
         <button class="modal-close" @click="close">×</button>
       </div>
       <div class="modal-body">
+        <div class="info-strip" style="margin-bottom: 12px">
+          保存后回到成果详情点「提交」，该节点才会进入导师确认流程
+        </div>
         <div class="form-row">
           <label class="form-label">到达时间</label>
           <input v-model="form.happenDate" type="date" class="input" style="width: 180px" />
@@ -17,7 +27,7 @@
         </div>
         <div v-if="rejectReason" class="form-row form-row--block">
           <label class="form-label">退回意见</label>
-          <div class="form-tip" style="color:#dc2626; white-space: pre-wrap">{{ rejectReason }}</div>
+          <div class="form-tip" style="color: var(--danger); white-space: pre-wrap">{{ rejectReason }}</div>
         </div>
       </div>
       <div class="modal-foot">

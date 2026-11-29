@@ -2,27 +2,33 @@
   <!-- 周报详情弹窗（组管周报页：内容 + 附件 + 评审信息） -->
   <div v-if="visible" class="modal-mask" @click.self="close">
     <div class="modal view-modal">
-      <div class="modal-head">
-        <div class="modal-title">周报详情</div>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">周报详情</div>
+          <div class="hero-title">{{ note ? (note.student_name || '学生') : '加载中…' }}</div>
+          <div v-if="note" class="meta-chips">
+            <span class="chip time">{{ weekLabel(note.week_key) }}</span>
+            <span class="chip" :class="statusChipClass">{{ statusText(note.status) }}</span>
+            <span v-if="note.review_score" class="chip success">评分 {{ note.review_score }}/5</span>
+          </div>
+        </div>
         <button type="button" class="modal-close" @click="close">×</button>
       </div>
       <div class="modal-body">
         <div v-if="!note" class="attach-empty">加载中…</div>
         <template v-else>
-          <div class="view-head">
-            <b>{{ note.student_name || '学生' }}</b>
-            <span class="view-week">{{ weekLabel(note.week_key) }}</span>
-            <span class="st" :class="'st-' + note.status">{{ statusText(note.status) }}</span>
-          </div>
           <div class="view-title">{{ note.title || '（无主题）' }}</div>
+          <div class="section-head"><span>周报正文</span></div>
           <div class="view-content"><MarkdownPreview :content="note.content || '（无内容）'" /></div>
-          <div v-if="note.status === 'reviewed' || note.status === 'returned'" class="view-review">
-            <b>{{ note.status === 'reviewed' ? '导师评语' : '打回理由' }}</b>
-            <span v-if="note.review_score" class="score">评分 {{ note.review_score }}/5</span>
-            <div class="view-comment">{{ note.review_comment || '（无）' }}</div>
-          </div>
+          <template v-if="note.status === 'reviewed' || note.status === 'returned'">
+            <div class="section-head"><span>{{ note.status === 'reviewed' ? '导师评语' : '打回理由' }}</span></div>
+            <div class="view-review" :class="{ 'is-returned': note.status === 'returned' }">
+              <span v-if="note.review_score" class="score">评分 {{ note.review_score }}/5</span>
+              <div class="view-comment">{{ note.review_comment || '（无）' }}</div>
+            </div>
+          </template>
+          <div class="section-head"><span>附件</span><span class="tip">共 {{ attachments.length }} 个</span></div>
           <div class="view-attach">
-            <span class="attach-label">附件（{{ attachments.length }}）</span>
             <div v-if="!attachments.length" class="attach-empty">无附件</div>
             <div v-else class="attach-list">
               <div v-for="a in attachments" :key="a.id" class="attach-item">
@@ -40,7 +46,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { reportGet, reportListAttachments, reportDownloadAttachment } from '../../api'
 import { REPORT_STATUS_DRAFT, REPORT_STATUS_SUBMITTED, REPORT_STATUS_RETURNED, REPORT_STATUS_REVIEWED } from '../../config/constants'
 import { dialogAlert } from '../../composables/useDialog'
@@ -54,6 +60,15 @@ const emit = defineEmits(['update:visible'])
 
 const note = ref(null)
 const attachments = ref([])
+
+// 状态 → 标签配色（仅影响芯片外观，状态本身仍由接口返回）
+const STATUS_CHIP = {
+  [REPORT_STATUS_DRAFT]: '',
+  [REPORT_STATUS_SUBMITTED]: 'primary',
+  [REPORT_STATUS_RETURNED]: 'danger',
+  [REPORT_STATUS_REVIEWED]: 'success'
+}
+const statusChipClass = computed(() => (note.value && STATUS_CHIP[note.value.status]) || '')
 
 const STATUS_TEXT = {
   [REPORT_STATUS_DRAFT]: '草稿',
@@ -145,15 +160,8 @@ async function onDownload(a) {
   flex-direction: column;
   overflow: hidden;
 }
-.modal-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border-light);
-}
-.modal-title { font-weight: 700; color: var(--text); }
 .modal-close {
+  flex-shrink: 0;
   border: none;
   background: transparent;
   font-size: 20px;
@@ -170,15 +178,14 @@ async function onDownload(a) {
   flex-direction: column;
   gap: 10px;
 }
-.view-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.view-week { color: var(--text-2); font-size: 13px; }
 .view-title {
   font-size: 14px;
   font-weight: 600;
   color: var(--text);
-  padding: 8px 10px;
-  background: var(--bg-hover);
+  padding: 8px 12px;
+  background: var(--primary-soft);
   border-radius: var(--radius-md);
+  border-left: 3px solid var(--primary);
 }
 .view-content {
   border: 1px solid var(--border);
@@ -189,16 +196,17 @@ async function onDownload(a) {
   overflow: auto;
 }
 .view-review {
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-light);
   border-left: 3px solid var(--success);
   border-radius: var(--radius-md);
-  padding: 8px 12px;
+  padding: 10px 12px;
   font-size: 13px;
+  background: var(--bg-card);
 }
-.view-review .score { color: var(--success); font-weight: 600; margin-left: 10px; }
-.view-comment { margin-top: 4px; color: var(--text-2); white-space: pre-wrap; word-break: break-word; }
-.view-attach { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px 12px; }
-.attach-label { font-size: 13px; font-weight: 600; color: var(--text); }
+.view-review.is-returned { border-left-color: var(--danger); }
+.view-review .score { color: var(--success); font-weight: 600; font-variant-numeric: tabular-nums; }
+.view-comment { margin-top: 4px; color: var(--text-2); white-space: pre-wrap; word-break: break-word; line-height: 1.7; }
+.view-attach { border: 1px solid var(--border-light); border-radius: var(--radius-md); padding: 8px 12px; }
 .attach-empty { font-size: 12px; color: var(--muted); padding: 6px 0 2px; }
 .attach-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .attach-item { display: flex; align-items: center; gap: 8px; font-size: 12px; }
@@ -212,16 +220,4 @@ async function onDownload(a) {
   color: var(--text);
 }
 .attach-size { color: var(--muted); }
-
-.st {
-  display: inline-block;
-  padding: 0 8px;
-  border-radius: var(--radius-full);
-  font-size: 12px;
-  line-height: 20px;
-}
-.st-draft { background: var(--bg-hover); color: var(--text-2); }
-.st-submitted { background: var(--primary-soft); color: var(--primary); }
-.st-returned { background: var(--danger-soft); color: var(--danger); }
-.st-reviewed { background: var(--success-soft); color: var(--success); }
 </style>

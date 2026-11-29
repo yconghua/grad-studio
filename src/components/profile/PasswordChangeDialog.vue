@@ -1,8 +1,15 @@
 <template>
   <div v-if="open" class="modal-mask" @click.self="close">
     <div class="modal pwd-dialog">
-      <div class="modal-head">
-        <h3>修改密码</h3>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">账号安全</div>
+          <h3 class="hero-title">修改密码</h3>
+          <div class="meta-chips">
+            <span v-if="username" class="chip time">当前账号 · {{ username }}</span>
+            <span class="chip">成功后需重新登录</span>
+          </div>
+        </div>
         <button type="button" class="modal-close" @click="close">×</button>
       </div>
       <div class="modal-body">

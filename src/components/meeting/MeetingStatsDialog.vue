@@ -2,18 +2,36 @@
   <!-- 会议统计弹窗（超管 / 组管会议页共用，纯只读展示） -->
   <div v-if="visible" class="modal-mask" @click.self="close">
     <div class="modal">
-      <div class="modal-head">
-        <h3>会议统计</h3>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">数据统计</div>
+          <h3 class="hero-title">会议统计</h3>
+          <div class="meta-chips">
+            <span class="chip primary">统计范围 · {{ scopeText }}</span>
+            <span class="chip">仅统计已发布会议</span>
+          </div>
+        </div>
         <button type="button" class="modal-close" @click="close">×</button>
       </div>
       <div class="modal-body">
-        <p class="panel-sub" style="margin-bottom: 10px">统计范围：{{ scopeText }}（仅统计已发布会议）</p>
-        <div class="desc-list">
-          <div class="row"><span class="k">会议总数</span><span class="v">{{ stats.total }}</span></div>
-          <div class="row"><span class="k">本月会议数</span><span class="v">{{ stats.monthTotal }}</span></div>
-          <div class="row"><span class="k">最近一次会议</span><span class="v">{{ stats.latestTitle ? `${stats.latestTitle}（${stats.latestTime}）` : '-' }}</span></div>
-          <div class="row"><span class="k">应参与人数</span><span class="v">{{ stats.audience }} 人（{{ audienceHint }}）</span></div>
-          <div class="row"><span class="k">参与率</span><span class="v">{{ (stats.participationRate * 100).toFixed(2) }}%</span></div>
+        <div class="tile-row">
+          <div class="stat-tile"><div class="num">{{ stats.total }}</div><div class="label">会议总数</div></div>
+          <div class="stat-tile"><div class="num">{{ stats.monthTotal }}</div><div class="label">本月会议数</div></div>
+          <div class="stat-tile"><div class="num">{{ stats.audience }}</div><div class="label">应参与人数 · {{ audienceHint }}</div></div>
+          <div class="stat-tile"><div class="num">{{ rateText }}</div><div class="label">参与率</div></div>
+        </div>
+
+        <div class="meter-head"><span>参与率</span><b>{{ rateText }}</b></div>
+        <div class="meter"><i :style="{ width: rateWidth }"></i></div>
+
+        <div class="section-head"><span>最近一次会议</span></div>
+        <div class="latest-card">
+          <div class="latest-title">{{ stats.latestTitle || '暂无已发布会议' }}</div>
+          <div class="latest-meta">{{ stats.latestTitle ? stats.latestTime : '发布会议后可查看最近一次组会信息' }}</div>
+        </div>
+
+        <div class="info-strip" style="margin-top: 12px">
+          参与率 = 已参会人数 / 应参与人数（{{ audienceHint }}），按已发布会议统计
         </div>
       </div>
       <div class="modal-foot">
@@ -24,7 +42,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { getMeetingStats } from '../../api'
 import { useAutoRefresh } from '../../composables/useAutoRefresh'
 
@@ -39,6 +57,11 @@ const props = defineProps({
 const emit = defineEmits(['update:visible'])
 
 const stats = ref({ total: 0, monthTotal: 0, latestTime: null, latestTitle: null, audience: 0, participationRate: 0 })
+
+// 展示层派生：参与率既用于指标块，也用于进度条宽度，不改动原始 stats 字段
+const ratePct = computed(() => Number(stats.value.participationRate || 0) * 100)
+const rateText = computed(() => `${ratePct.value.toFixed(2)}%`)
+const rateWidth = computed(() => `${Math.min(100, Math.max(0, ratePct.value))}%`)
 
 async function load() {
   const res = await getMeetingStats(props.groupId)
@@ -57,3 +80,26 @@ function close() {
   emit('update:visible', false)
 }
 </script>
+
+<style scoped>
+.latest-card {
+  padding: 12px 14px;
+  border: 1px solid var(--border-light);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-xs);
+}
+.latest-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-word;
+}
+.latest-meta {
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+</style>

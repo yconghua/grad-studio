@@ -1,26 +1,30 @@
 <template>
   <div v-if="visible" class="modal-mask" @click.self="close">
     <div class="modal lg">
-      <div class="modal-head">
-        <h3>学业档案详情</h3>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">学业档案</div>
+          <h3 class="hero-title">{{ data ? (data.user.realName || data.user.username) : '加载中…' }}</h3>
+          <div v-if="data" class="meta-chips">
+            <span class="chip primary">培养类型 · {{ data.stageTypeLabel }}</span>
+            <span class="chip time">节点进度 · {{ data.summary.done }} / {{ data.summary.total }}</span>
+            <span class="chip">{{ data.summary.done === data.summary.total ? '已全部完成' : '仍在推进' }}</span>
+          </div>
+        </div>
         <button class="modal-close" @click="close">×</button>
       </div>
       <div class="modal-body">
         <div v-if="!data" class="card-loading">{{ loading ? '加载中…' : '暂无数据' }}</div>
         <template v-else>
-          <div class="ac-overview">
-            <div class="ac-overview__item"><span class="ac-overview__label">学生</span><b>{{ data.user.realName || data.user.username }}</b></div>
-            <div class="ac-overview__item"><span class="ac-overview__label">培养类型</span><b>{{ data.stageTypeLabel }}</b></div>
-            <div class="ac-overview__item"><span class="ac-overview__label">节点进度</span><b>{{ data.summary.done }} / {{ data.summary.total }}</b></div>
-            <div class="ac-overview__actions">
-              <button class="btn" :disabled="!data || exporting" @click="exportDoc">{{ exporting ? '导出中…' : '导出Excel' }}</button>
-            </div>
+          <div class="info-strip" style="margin-bottom: 14px">
+            节点按培养方案顺序展示，已确认的节点会记录到达时间与备注；可导出 Excel 交给导师或存档
           </div>
           <AcademicTimeline :nodes="data.nodes" />
         </template>
       </div>
       <div class="modal-foot">
-        <button class="btn" @click="close">关闭</button>
+        <button class="btn" :disabled="!data || exporting" @click="exportDoc">{{ exporting ? '导出中…' : '导出Excel' }}</button>
+        <button class="btn btn-primary" @click="close">关闭</button>
       </div>
     </div>
   </div>
@@ -93,18 +97,5 @@ async function exportDoc() {
 </script>
 
 <style scoped>
-.ac-overview {
-  display: flex;
-  gap: 22px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-  padding: 12px 14px;
-  border: 1px solid var(--line, #e5e7eb);
-  border-radius: 8px;
-  align-items: center;
-}
-.ac-overview__item { display: flex; align-items: baseline; gap: 8px; }
-.ac-overview__label { font-size: 13px; color: var(--text-2, #6b7280); }
-.ac-overview__actions { margin-left: auto; }
 .card-loading { padding: 30px; text-align: center; color: var(--text-3, #9aa0aa); }
 </style>

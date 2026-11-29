@@ -2,11 +2,22 @@
   <!-- 新增 / 编辑系统参数弹窗（超管系统配置页） -->
   <div v-if="visible" class="modal-mask" @click.self="close">
     <div class="modal">
-      <div class="modal-head">
-        <h3>{{ isEdit ? '编辑系统参数' : '新增系统参数' }}</h3>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">系统参数</div>
+          <h3 class="hero-title">{{ isEdit ? '编辑系统参数' : '新增系统参数' }}</h3>
+          <div class="meta-chips">
+            <span class="chip primary">类型 · {{ form.configType }}</span>
+            <span v-if="form.configKey" class="chip">已填参数键</span>
+            <span v-else class="chip">尚未填写参数键</span>
+          </div>
+        </div>
         <button type="button" class="modal-close" @click="close">×</button>
       </div>
       <div class="modal-body">
+        <div class="info-strip" style="margin-bottom: 14px">
+          参数键是代码读取该配置的唯一标识；参数值按所选类型校验后保存，JSON 类型必须为合法结构
+        </div>
         <div class="field">
           <label>参数键</label>
           <input v-model.trim="form.configKey" class="input" placeholder="例如 system.name" maxlength="100" />

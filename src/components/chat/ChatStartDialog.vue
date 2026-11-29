@@ -1,8 +1,15 @@
 <template>
   <div v-if="visible" class="modal-mask" @click.self="$emit('close')">
     <div class="modal">
-      <div class="modal-head">
-        <h3>发起聊天</h3>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">即时通讯</div>
+          <h3 class="hero-title">发起聊天</h3>
+          <div class="meta-chips">
+            <span class="chip primary">全平台启用用户</span>
+            <span class="chip">不含自己与已禁用账号</span>
+          </div>
+        </div>
         <button type="button" class="modal-close" @click="$emit('close')">×</button>
       </div>
       <div class="modal-body">

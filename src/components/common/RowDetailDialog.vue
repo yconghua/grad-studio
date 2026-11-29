@@ -1,23 +1,25 @@
 <template>
   <div v-if="visible" class="modal-mask" @click.self="close">
     <div class="modal" :class="size">
-      <div class="modal-head">
-        <h3>{{ title }}</h3>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">详细信息</div>
+          <h3 class="hero-title">{{ title }}</h3>
+          <div class="meta-chips">
+            <span class="chip">只读详情</span>
+            <span class="chip time">{{ fields.length }} 项</span>
+          </div>
+        </div>
         <button type="button" class="modal-close" @click="close">×</button>
       </div>
       <div class="modal-body">
-        <template v-for="f in fields" :key="f.key">
-          <div v-if="!f.markdown" class="d-row">
-            <div class="d-label">{{ f.label }}</div>
-            <div class="d-value">{{ displayValue(f) }}</div>
+        <div class="kv-grid">
+          <div v-for="f in fields" :key="f.key" class="kv-item" :class="{ 'is-block': f.markdown }">
+            <div class="k">{{ f.label }}</div>
+            <div v-if="!f.markdown" class="v">{{ displayValue(f) }}</div>
+            <div v-else class="v"><NoticeContent :content="row ? row[f.key] : ''" /></div>
           </div>
-          <div v-else class="d-row">
-            <div class="d-label">{{ f.label }}</div>
-            <div class="d-value" style="white-space: normal">
-              <NoticeContent :content="row ? row[f.key] : ''" />
-            </div>
-          </div>
-        </template>
+        </div>
       </div>
       <div class="modal-foot">
         <slot name="footer"></slot>
@@ -58,27 +60,7 @@ function close() {
 </script>
 
 <style scoped>
-.d-row {
-  display: flex;
-  gap: 14px;
-  padding: 9px 0;
-  border-bottom: 1px dashed var(--border-light);
-  font-size: 13px;
-}
-.d-row:last-child {
-  border-bottom: none;
-}
-.d-label {
-  flex-shrink: 0;
-  width: 110px;
-  color: var(--muted);
-}
-.d-value {
-  flex: 1;
-  min-width: 0;
-  color: var(--text);
-  word-break: break-word;
-  white-space: pre-wrap;
-  line-height: 1.7;
-}
+/* 长文本（公告全文等）在卡片内自然换行，卡片高度随内容增长 */
+.kv-item .v { white-space: pre-wrap; }
+.is-block .v :deep(p) { margin: 0 0 8px; }
 </style>

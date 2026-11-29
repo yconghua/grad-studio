@@ -2,15 +2,32 @@
   <!-- 公告已读统计弹窗（超管 / 组管公告页共用，纯只读展示） -->
   <div v-if="visible" class="modal-mask" @click.self="close">
     <div class="modal">
-      <div class="modal-head">
-        <h3>已读统计</h3>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">公告已读统计</div>
+          <h3 class="hero-title">{{ stats.title || '未选择公告' }}</h3>
+          <div class="meta-chips">
+            <span class="chip primary">统计对象 · 本组导师 + 学生</span>
+            <span class="chip time">应读 {{ stats.totalMembers }} 人</span>
+          </div>
+        </div>
         <button type="button" class="modal-close" @click="close">×</button>
       </div>
       <div class="modal-body">
-        <p class="panel-sub" style="margin-bottom: 10px">公告：{{ stats.title }}</p>
-        <p style="font-size: 13px; color: var(--text-2-strong); margin-bottom: 10px">
-          应读 <b>{{ stats.totalMembers }}</b> 人（本组启用状态的导师 + 学生）／已读 <b>{{ stats.readCount }}</b> 人
-        </p>
+        <div class="tile-row">
+          <div class="stat-tile"><div class="num">{{ stats.totalMembers }}</div><div class="label">应读人数</div></div>
+          <div class="stat-tile"><div class="num">{{ stats.readCount }}</div><div class="label">已读人数</div></div>
+          <div class="stat-tile"><div class="num">{{ unreadCount }}</div><div class="label">未读人数</div></div>
+          <div class="stat-tile"><div class="num">{{ readRateText }}</div><div class="label">已读率</div></div>
+        </div>
+
+        <div class="meter-head"><span>已读进度</span><b>{{ stats.readCount }} / {{ stats.totalMembers }} 人</b></div>
+        <div class="meter"><i :style="{ width: readRateWidth }"></i></div>
+
+        <div class="section-head">
+          <span>已读明细</span>
+          <span class="tip">共 {{ stats.list ? stats.list.length : 0 }} 条记录</span>
+        </div>
         <div class="tbl-wrap" v-if="stats.list && stats.list.length">
           <table v-resizable-columns class="tbl">
             <thead>
@@ -35,7 +52,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { getNoticeReadStats } from '../../api'
 import { useAutoRefresh } from '../../composables/useAutoRefresh'
 
@@ -48,6 +65,16 @@ const props = defineProps({
 const emit = defineEmits(['update:visible'])
 
 const stats = ref({ title: '', totalMembers: 0, readCount: 0, list: [] })
+
+// 展示层派生：未读数与已读率仅由已有统计字段推导，不新增接口字段
+const unreadCount = computed(() => Math.max(0, Number(stats.value.totalMembers || 0) - Number(stats.value.readCount || 0)))
+const readRatePct = computed(() => {
+  const total = Number(stats.value.totalMembers || 0)
+  if (!total) return 0
+  return (Number(stats.value.readCount || 0) / total) * 100
+})
+const readRateText = computed(() => `${readRatePct.value.toFixed(1)}%`)
+const readRateWidth = computed(() => `${Math.min(100, Math.max(0, readRatePct.value))}%`)
 
 async function load() {
   if (!props.noticeId) return

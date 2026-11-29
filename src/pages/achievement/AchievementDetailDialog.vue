@@ -1,46 +1,34 @@
 <template>
   <div v-if="visible" class="modal-mask" @click.self="close">
     <div class="modal md">
-      <div class="modal-head">
-        <h3>成果详情</h3>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">成果详情</div>
+          <h3 class="hero-title">{{ row.title }}</h3>
+          <div class="meta-chips">
+            <span class="chip primary">{{ row.typeLabel }}</span>
+            <span class="chip" :class="statusChipClass">{{ statusLabel }}</span>
+            <span class="chip">学生 · {{ row.user.realName || row.user.username }}</span>
+            <span v-if="row.user.userNo" class="chip time">学号 · {{ row.user.userNo }}</span>
+          </div>
+        </div>
         <button class="modal-close" @click="close">×</button>
       </div>
       <div class="modal-body">
-        <div class="ad-overview">
-          <div class="ad-overview__item"><span class="ad-overview__label">学生</span><b>{{ row.user.realName || row.user.username }}</b></div>
-          <div class="ad-overview__item"><span class="ad-overview__label">学号</span><b>{{ row.user.userNo || '-' }}</b></div>
-          <div class="ad-overview__item"><span class="ad-overview__label">类型</span><b>{{ row.typeLabel }}</b></div>
-          <div class="ad-overview__item"><span class="ad-overview__label">状态</span><span :class="statusTagClass">{{ statusLabel }}</span></div>
-          <div class="ad-overview__actions">
-            <template v-if="mode === 'mentor'">
-              <template v-if="row.status === 'submitted'">
-                <button class="btn btn-sm btn-primary" :disabled="acting" @click="confirm">确认</button>
-                <button class="btn btn-sm" :disabled="acting" @click="openReturn">退回</button>
-              </template>
-              <button v-else-if="row.status === 'confirmed'" class="btn btn-sm" :disabled="acting" @click="openReturn">退回</button>
-              <button class="btn btn-sm" @click="openCreate">新增成果</button>
-            </template>
-            <template v-else-if="mode === 'super-admin'">
-              <button class="btn btn-sm" @click="openCreate">新增成果</button>
-              <button class="btn btn-sm btn-danger" :disabled="acting" @click="remove">删除</button>
-            </template>
-            <template v-else-if="mode === 'student'">
-              <button v-if="row.status !== 'confirmed'" class="btn btn-sm" @click="openEdit">编辑</button>
-              <button v-if="row.status === 'pending'" class="btn btn-sm btn-primary" :disabled="acting" @click="submit">提交</button>
-              <button class="btn btn-sm btn-danger" :disabled="acting" @click="remove">删除</button>
-            </template>
-          </div>
+        <div class="meter-head">
+          <span>时间进度</span>
+          <b>{{ stageDone }} / {{ timeline.length || 0 }} 个节点已确认</b>
         </div>
+        <div class="meter" style="margin-bottom: 16px"><i :style="{ width: stagePercent }"></i></div>
 
-        <div class="ad-detail">
-          <div class="ad-item"><span class="ad-item__label">成果名称</span><span class="ad-item__value">{{ row.title }}</span></div>
-          <div class="ad-item"><span class="ad-item__label">发表载体</span><span class="ad-item__value">{{ row.venue || '-' }}</span></div>
-          <div class="ad-item"><span class="ad-item__label">级别</span><span class="ad-item__value">{{ row.level || '-' }}</span></div>
-          <div class="ad-item"><span class="ad-item__label">作者</span><span class="ad-item__value">{{ row.authors || '-' }}</span></div>
-          <div class="ad-item"><span class="ad-item__label">第一作者</span><span class="ad-item__value">{{ row.isFirst ? '是' : '否' }}</span></div>
-          <div class="ad-item"><span class="ad-item__label">发表/授权日期</span><span class="ad-item__value">{{ row.publishDate || '-' }}</span></div>
-          <div class="ad-item ad-item--block">
-            <span class="ad-item__label">附件</span>
+        <div class="section-head"><span>成果信息</span></div>
+        <div class="kv-grid">
+          <div class="kv-item"><div class="k">发表载体</div><div class="v">{{ row.venue || '-' }}</div></div>
+          <div class="kv-item"><div class="k">级别</div><div class="v">{{ row.level || '-' }}</div></div>
+          <div class="kv-item"><div class="k">作者</div><div class="v">{{ row.authors || '-' }}</div></div>
+          <div class="kv-item"><div class="k">第一作者</div><div class="v">{{ row.isFirst ? '是' : '否' }}</div></div>
+          <div class="kv-item"><div class="k">发表 / 授权日期</div><div class="v">{{ row.publishDate || '-' }}</div></div>
+          <div class="kv-item"><div class="k">附件</div>
             <div class="attach-box">
               <div v-if="!attachments.length" class="attach-empty">无附件</div>
               <div v-for="a in attachments" :key="a.id" class="attach-item">
@@ -51,12 +39,19 @@
               </div>
             </div>
           </div>
-          <div class="ad-item"><span class="ad-item__label">成果说明</span><span class="ad-item__value ad-item__value--block">{{ row.description || '-' }}</span></div>
-          <div v-if="row.rejectReason" class="ad-item"><span class="ad-item__label">退回意见</span><span class="ad-item__value ad-item__value--block" style="color:#dc2626">{{ row.rejectReason }}</span></div>
+        </div>
 
-          <!-- 时间进度 -->
-          <div class="ad-item ad-item--block">
-            <span class="ad-item__label">时间进度</span>
+        <div class="kv-grid" style="margin-top: 10px">
+          <div class="kv-item is-block">
+            <div class="k">成果说明</div>
+            <div class="v">{{ row.description || '-' }}</div>
+          </div>
+          <div v-if="row.rejectReason" class="kv-item is-block">
+            <div class="k">退回意见</div>
+            <div class="v" style="color: var(--danger)">{{ row.rejectReason }}</div>
+          </div>
+          <div class="kv-item is-block">
+            <div class="k">时间进度</div>
             <div class="stage-box">
               <div v-if="stageLoading" class="stage-empty">加载中…</div>
               <template v-else>
@@ -69,7 +64,7 @@
                   </div>
                   <div v-if="s.record && (s.record.remark || s.record.rejectReason)" class="stage-note">
                     <span v-if="s.record.remark">备注：{{ s.record.remark }}</span>
-                    <span v-if="s.record.rejectReason" style="color:#dc2626">退回意见：{{ s.record.rejectReason }}</span>
+                    <span v-if="s.record.rejectReason" style="color: var(--danger)">退回意见：{{ s.record.rejectReason }}</span>
                   </div>
                   <div v-if="s.record && s.record.reviewedBy" class="stage-meta">审核：导师 · {{ s.record.reviewedAt || '' }}</div>
                   <div class="stage-actions">
@@ -98,6 +93,20 @@
       </div>
       <div class="modal-foot">
         <button class="btn" @click="close">关闭</button>
+        <template v-if="mode === 'mentor'">
+          <button class="btn" @click="openCreate">新增成果</button>
+          <button v-if="row.status === 'submitted' || row.status === 'confirmed'" class="btn" :disabled="acting" @click="openReturn">退回</button>
+          <button v-if="row.status === 'submitted'" class="btn btn-primary" :disabled="acting" @click="confirm">确认</button>
+        </template>
+        <template v-else-if="mode === 'super-admin'">
+          <button class="btn" @click="openCreate">新增成果</button>
+          <button class="btn btn-danger" :disabled="acting" @click="remove">删除</button>
+        </template>
+        <template v-else-if="mode === 'student'">
+          <button v-if="row.status !== 'confirmed'" class="btn" @click="openEdit">编辑</button>
+          <button v-if="row.status === 'pending'" class="btn btn-primary" :disabled="acting" @click="submit">提交</button>
+          <button class="btn btn-danger" :disabled="acting" @click="remove">删除</button>
+        </template>
       </div>
     </div>
   </div>
@@ -315,9 +324,14 @@ async function onDownload(a) {
 }
 
 const statusLabel = computed(() => STATUS_LABELS[props.row && props.row.status] || (props.row && props.row.status) || '')
-const statusTagClass = computed(() => {
-  const s = props.row && props.row.status
-  return s === 'confirmed' ? 'tag-ok' : s === 'submitted' ? 'tag-warn' : 'tag-off'
+// 状态芯片与进度条均由已有字段派生，只用于展示
+const STATUS_CHIP = { pending: '', submitted: 'warning', confirmed: 'success' }
+const statusChipClass = computed(() => STATUS_CHIP[props.row && props.row.status] || '')
+const stageDone = computed(() => timeline.value.filter((s) => s.record && s.record.status === 'confirmed').length)
+const stagePercent = computed(() => {
+  const total = timeline.value.length
+  if (!total) return '0%'
+  return `${Math.round((stageDone.value / total) * 100)}%`
 })
 
 watch(
@@ -451,36 +465,14 @@ async function remove() {
   outline: none;
   box-sizing: border-box;
 }
-.ad-overview {
-  display: flex;
-  gap: 18px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-  padding: 12px 16px;
-  border: 1px solid var(--line, #e5e7eb);
-  border-radius: 8px;
-  align-items: center;
-  background: var(--bg-2, #f9fafb);
-}
-.ad-overview__item { display: flex; align-items: baseline; gap: 8px; }
-.ad-overview__label { font-size: 13px; color: var(--text-2, #6b7280); }
-.ad-overview__actions { margin-left: auto; display: flex; gap: 8px; }
-.ad-detail { display: flex; flex-direction: column; gap: 10px; }
-.ad-item { display: flex; gap: 12px; align-items: baseline; }
-.ad-item--block { align-items: flex-start; }
-.ad-item__label { width: 96px; flex-shrink: 0; font-size: 13px; color: var(--text-2, #6b7280); }
-.ad-item__value { font-size: 14px; color: var(--text, #111827); word-break: break-all; }
-.ad-item__value--block { flex: 1; white-space: pre-wrap; }
 .attach-box {
-  flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
-  border: 1px dashed var(--border, #e5e7eb);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--bg-2, #f9fafb);
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-muted);
 }
 .attach-empty { font-size: 12px; color: var(--text-3, #9aa0aa); }
 .attach-item { display: flex; align-items: center; gap: 8px; font-size: 12px; }
@@ -495,15 +487,9 @@ async function remove() {
 }
 .attach-size { color: var(--text-3, #9aa0aa); }
 .stage-box {
-  flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 8px 12px;
-  border: 1px solid var(--border, #e5e7eb);
-  border-radius: var(--radius-sm, 6px);
-  background: var(--bg-2, #f9fafb);
 }
 .stage-row {
   display: flex;

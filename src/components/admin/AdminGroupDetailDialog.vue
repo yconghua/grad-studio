@@ -1,8 +1,16 @@
 <template>
   <div class="modal-mask" @click.self="$emit('close')">
     <div class="modal lg">
-      <div class="modal-head">
-        <h3>课题组详情</h3>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">课题组详情</div>
+          <h3 class="hero-title">{{ group ? group.name : '加载中…' }}</h3>
+          <div v-if="group" class="meta-chips">
+            <span class="chip time">标识 · {{ group.code }}</span>
+            <span class="chip" :class="group.status === 1 ? 'success' : 'warning'">状态 · {{ statusText(group.status) }}</span>
+            <span class="chip">管理员 · {{ adminName(group.adminUserId) }}</span>
+          </div>
+        </div>
         <div class="head-actions">
           <select v-model="currentId" class="select" style="min-width: 200px" @change="onSwitch">
             <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
@@ -29,6 +37,7 @@
           </div>
 
           <!-- 概况统计 -->
+          <div class="section-head"><span>成员与组会概况</span></div>
           <div class="stat-grid">
             <div class="stat-card"><div class="stat-num">{{ memberStats ? memberStats.mentorCount : '-' }}</div><div class="stat-label">导师</div></div>
             <div class="stat-card"><div class="stat-num">{{ memberStats ? memberStats.studentCount : '-' }}</div><div class="stat-label">学生</div></div>

@@ -1,8 +1,16 @@
 <template>
   <div v-if="visible" class="modal-mask" @click.self="close">
     <div class="modal lg">
-      <div class="modal-head">
-        <h3>学生学业档案</h3>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">学业档案</div>
+          <h3 class="hero-title">{{ data ? (data.user.realName || data.user.username) : '加载中…' }}</h3>
+          <div v-if="data" class="meta-chips">
+            <span class="chip primary">培养类型 · {{ data.stageTypeLabel }}</span>
+            <span class="chip time">节点进度 · {{ data.summary.done }} / {{ data.summary.total }}</span>
+            <span class="chip" :class="pendingSubmitCount ? 'warning' : ''">待确认 · {{ pendingSubmitCount }}</span>
+          </div>
+        </div>
         <button class="modal-close" @click="close">×</button>
       </div>
       <div class="modal-body">
@@ -10,15 +18,8 @@
           {{ loadError || '加载中…' }}
         </div>
         <template v-else>
-          <div class="md-overview">
-            <div class="md-overview__item"><span class="md-overview__label">学生</span><b>{{ data.user.realName || data.user.username }}</b></div>
-            <div class="md-overview__item"><span class="md-overview__label">培养类型</span><b>{{ data.stageTypeLabel }}</b></div>
-            <div class="md-overview__item"><span class="md-overview__label">节点进度</span><b>{{ data.summary.done }} / {{ data.summary.total }}</b></div>
-            <div class="md-overview__item"><span class="md-overview__label">待确认</span><b>{{ pendingSubmitCount }}</b></div>
-            <div class="md-overview__actions">
-              <button class="btn btn-sm" :disabled="exporting" @click="exportDoc">{{ exporting ? '导出中…' : '导出Excel' }}</button>
-              <button class="btn btn-primary btn-sm" :disabled="pendingSubmitCount === 0" @click="batchConfirmAll">全部确认</button>
-            </div>
+          <div class="info-strip" style="margin-bottom: 14px">
+            学生提交的节点经确认后才计入档案；退回后学生可修改并重新提交
           </div>
 
           <div class="md-timeline">
@@ -37,7 +38,9 @@
         </template>
       </div>
       <div class="modal-foot">
+        <button class="btn" :disabled="exporting" @click="exportDoc">{{ exporting ? '导出中…' : '导出Excel' }}</button>
         <button class="btn" @click="close">关闭</button>
+        <button class="btn btn-primary" :disabled="pendingSubmitCount === 0" @click="batchConfirmAll">全部确认</button>
       </div>
     </div>
   </div>
@@ -45,8 +48,14 @@
   <!-- 退回意见弹窗 -->
   <div v-if="returnVisible" class="modal-mask" @click.self="returnVisible = false">
     <div class="modal sm">
-      <div class="modal-head">
-        <h3>退回「{{ returnNode && returnNode.nodeName }}」</h3>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">节点退回</div>
+          <h3 class="hero-title">退回「{{ returnNode && returnNode.nodeName }}」</h3>
+          <div class="meta-chips">
+            <span class="chip warning">退回后学生可修改并重新提交</span>
+          </div>
+        </div>
         <button class="modal-close" @click="returnVisible = false">×</button>
       </div>
       <div class="modal-body">
@@ -196,18 +205,5 @@ async function exportDoc() {
   outline: none;
   box-sizing: border-box;
 }
-.md-overview {
-  display: flex;
-  gap: 18px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-  padding: 12px 16px;
-  border: 1px solid var(--line, #e5e7eb);
-  border-radius: 8px;
-  align-items: center;
-  background: var(--bg-2, #f9fafb);
-}
-.md-overview__item { display: flex; align-items: baseline; gap: 8px; }
-.md-overview__label { font-size: 13px; color: var(--text-2, #6b7280); }
-.md-overview__actions { margin-left: auto; display: flex; gap: 8px; }
+.md-timeline { margin-top: 2px; }
 </style>

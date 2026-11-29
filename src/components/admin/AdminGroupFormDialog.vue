@@ -2,8 +2,16 @@
   <!-- 新增 / 编辑课题组弹窗（超管课题组设置页） -->
   <div v-if="visible" class="modal-mask" @click.self="close">
     <div class="modal">
-      <div class="modal-head">
-        <h3>{{ isEdit ? '编辑课题组' : '新增课题组' }}</h3>
+      <div class="modal-hero">
+        <div class="hero-main">
+          <div class="hero-kicker">课题组管理</div>
+          <h3 class="hero-title">{{ isEdit ? '编辑课题组' : '新增课题组' }}</h3>
+          <div class="meta-chips">
+            <span class="chip" :class="form.status === 1 ? 'success' : 'warning'">状态 · {{ form.status === 1 ? '启用' : '禁用' }}</span>
+            <span v-if="isEdit && form.code" class="chip time">标识 · {{ form.code }}</span>
+            <span v-else class="chip">需指定一名课题组管理员</span>
+          </div>
+        </div>
         <button type="button" class="modal-close" @click="close">×</button>
       </div>
       <div class="modal-body">
