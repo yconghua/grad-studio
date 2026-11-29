@@ -24,13 +24,15 @@
           <div class="field-row">
             <label class="field-label">结束时间 <em>*</em></label>
             <div class="due-group">
-              <input v-model="draft.dueLocal" type="datetime-local" class="input" style="flex: 1" />
+              <input v-if="!draft.allDay" v-model="draft.dueLocal" type="datetime-local" class="input" style="flex: 1" />
+              <input v-else v-model="draft.dueDate" type="date" class="input" style="flex: 1" />
               <label class="all-day">
                 <input v-model="draft.allDay" type="checkbox" />
                 <span>全天</span>
               </label>
             </div>
           </div>
+          <div v-if="draft.allDay" class="due-hint">全天待办的截止时间取所选日期 23:59，提醒按该时间计算</div>
           <div class="field-row">
             <label class="field-label">标签</label>
             <input v-model="draft.tag" class="input" maxlength="50" placeholder="如：实验 / 写作 / 行政（选填）" />
@@ -87,7 +89,7 @@ const SOURCE_LABELS = { task: '任务', meeting: '组会', report: '周报', not
 
 const saving = ref(false)
 const converting = ref(false)
-const draft = ref({ title: '', priority: 'medium', dueLocal: '', allDay: false, tag: '', remind: 'none', note: '' })
+const draft = ref({ title: '', priority: 'medium', dueLocal: '', dueDate: '', allDay: false, tag: '', remind: 'none', note: '' })
 
 const titleText = computed(() => {
   if (props.source) return '转为待办'
@@ -103,11 +105,18 @@ function toLocal(v) {
   return m ? `${m[1]}T${m[2]}` : String(v).slice(0, 16)
 }
 // 表单校验并转服务端时间 'YYYY-MM-DD HH:mm:ss'
+// 全天待办只取日期，截止时间固定为当天 23:59:59（与服务端 normalizeDue 口径一致）
 function validate() {
   const title = String(draft.value.title || '').trim()
   if (!title) { dialogAlert('请输入待办名称'); return null }
-  if (!draft.value.dueLocal) { dialogAlert('请选择结束时间'); return null }
-  const dueTime = draft.value.dueLocal.replace('T', ' ') + ':00'
+  let dueTime
+  if (draft.value.allDay) {
+    if (!draft.value.dueDate) { dialogAlert('请选择结束日期'); return null }
+    dueTime = `${draft.value.dueDate} 23:59:59`
+  } else {
+    if (!draft.value.dueLocal) { dialogAlert('请选择结束时间'); return null }
+    dueTime = draft.value.dueLocal.replace('T', ' ') + ':00'
+  }
   return {
     title,
     priority: draft.value.priority,
@@ -122,16 +131,18 @@ function validate() {
 async function init() {
   saving.value = false
   converting.value = false
-  draft.value = { title: '', priority: 'medium', dueLocal: '', allDay: false, tag: '', remind: 'none', note: '' }
+  draft.value = { title: '', priority: 'medium', dueLocal: '', dueDate: '', allDay: false, tag: '', remind: 'none', note: '' }
   // 日历点空白格新建：预填结束时间
   if (!props.row && !props.source && props.prefill && props.prefill.dueLocal) {
     draft.value.dueLocal = props.prefill.dueLocal
   }
   if (props.row) {
+    const dueLocal = toLocal(props.row.dueTime)
     draft.value = {
       title: props.row.title || '',
       priority: props.row.priority || 'medium',
-      dueLocal: toLocal(props.row.dueTime),
+      dueLocal,
+      dueDate: dueLocal.slice(0, 10),
       allDay: !!props.row.allDay,
       tag: props.row.tag || '',
       remind: props.row.remind || 'none',
@@ -164,6 +175,7 @@ async function init() {
       title: props.source.title || '',
       priority: props.source.priority || 'medium',
       dueLocal: toLocal(props.source.dueTime),
+      dueDate: toLocal(props.source.dueTime).slice(0, 10),
       allDay: !!props.source.allDay,
       tag: props.source.tag || '',
       remind: props.source.remind || 'none',
@@ -171,6 +183,15 @@ async function init() {
     }
   }
 }
+
+// 全天开关：勾选时把已填的日期时间收敛为日期，取消勾选时回填当天 23:59
+watch(() => draft.value.allDay, (val) => {
+  if (val) {
+    if (draft.value.dueLocal) draft.value.dueDate = draft.value.dueLocal.slice(0, 10)
+  } else if (draft.value.dueDate) {
+    draft.value.dueLocal = `${draft.value.dueDate}T23:59`
+  }
+})
 
 watch([() => props.open, () => props.row, () => props.source, () => props.prefill], () => { if (props.open) init() })
 
@@ -220,7 +241,7 @@ async function saveNow() {
 }
 
 async function close() {
-  if (draft.value.title || draft.value.dueLocal || draft.value.note || draft.value.tag) {
+  if (draft.value.title || draft.value.dueLocal || draft.value.dueDate || draft.value.note || draft.value.tag) {
     const ok = await dialogConfirm('待办尚未保存，确定放弃并关闭吗？', '未保存的待办')
     if (!ok) return
   }
@@ -244,5 +265,6 @@ async function close() {
 .prio-tag.high { background: #fef2f2; color: #dc2626; }
 .due-group { display: flex; align-items: center; gap: 12px; flex: 1; }
 .all-day { display: flex; align-items: center; gap: 4px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.due-hint { margin-top: -6px; padding-left: 84px; font-size: 12px; color: var(--muted); }
 .source-hint { padding: 8px 12px; border-radius: var(--radius-md); background: var(--primary-soft, #eff6ff); color: var(--text-2); font-size: 12px; }
 </style>

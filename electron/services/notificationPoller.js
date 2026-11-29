@@ -85,7 +85,14 @@ async function tick() {
         type: 'new',
         unreadTotal,
         latest: latest
-          ? { bizType: latest.biz_type, bizId: Number(latest.biz_id), typeKey: latest.type_key }
+          ? {
+              bizType: latest.biz_type,
+              bizId: Number(latest.biz_id),
+              typeKey: latest.type_key,
+              // 渲染层需要用标题/摘要做应用内提示（窗口聚焦时原生通知不弹）
+              title: latest.title || '',
+              summary: latest.summary || ''
+            }
           : null
       })
     }

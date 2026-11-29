@@ -85,11 +85,17 @@ class TodoRepository extends BaseRepository {
   }
 
   // 标记完成 / 取消完成（仅归属人可操作，带归属校验条件）
+  // 取消完成时清空 reminded_at：重新回到未完成状态后，若截止时间未过仍应再次提醒
   async updateStatus(id, ownerId, status) {
     const sql =
-      `UPDATE \`todos\` SET \`status\` = ?, \`done_at\` = IF(? = 'done', NOW(), NULL)
+      `UPDATE \`todos\` SET \`status\` = ?, \`done_at\` = IF(? = 'done', NOW(), NULL),
+         \`reminded_at\` = IF(? = 'pending', NULL, \`reminded_at\`)
        WHERE id = ? AND owner_id = ? AND is_deleted = 0`
-    const [result] = await this._execute(sql, [String(status), String(status), Number(id), Number(ownerId)], 'updateStatus')
+    const [result] = await this._execute(
+      sql,
+      [String(status), String(status), String(status), Number(id), Number(ownerId)],
+      'updateStatus'
+    )
     return result.affectedRows
   }
 
@@ -101,7 +107,9 @@ class TodoRepository extends BaseRepository {
     return result.affectedRows
   }
 
-  // 待提醒扫描：设了提醒、未提醒过、未完成、且提醒时间已到（reminded_at 为 NULL 即为未提醒过）
+  // 待提醒扫描：设了提醒、未提醒过、未完成，且到达提醒时间点（reminded_at 为 NULL 即为未提醒过）
+  // 提前量换算：1h = 60 分钟、1d = 1440 分钟（单位统一为 MINUTE，避免字符串→数值映射写错）
+  // 补发边界：允许截止后 48 小时内补发（应用长时间未运行时错过的提醒仍能看到，更久的不再打扰）
   async listRemindable(now) {
     const sql =
       `SELECT t.*, u.real_name, u.username, u.user_no
@@ -109,8 +117,9 @@ class TodoRepository extends BaseRepository {
        WHERE t.is_deleted = 0 AND t.status = 'pending'
          AND t.remind != 'none' AND t.reminded_at IS NULL
          AND t.due_time IS NOT NULL
-         AND t.due_time <= DATE_ADD(?, INTERVAL (CASE t.remind WHEN '1h' THEN 1 WHEN '1d' THEN 1440 ELSE 0 END) MINUTE)`
-    const [rows] = await this._execute(sql, [now], 'listRemindable')
+         AND DATE_SUB(t.due_time, INTERVAL (CASE t.remind WHEN '1h' THEN 60 WHEN '1d' THEN 1440 ELSE 0 END) MINUTE) <= ?
+         AND t.due_time >= DATE_SUB(?, INTERVAL 48 HOUR)`
+    const [rows] = await this._execute(sql, [now, now], 'listRemindable')
     return rows
   }
 

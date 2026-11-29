@@ -10,12 +10,12 @@ export const toastState = reactive({ list: [] })
 
 let seq = 0
 
-// 弹出提示，type: 'success' | 'error' | 'info'，默认 success
-export function showToast(message, type = 'success') {
+// 弹出提示，type: 'success' | 'error' | 'info'，默认 success；duration 毫秒，默认 3200
+export function showToast(message, type = 'success', duration = 3200) {
   const id = ++seq
   toastState.list.push({ id, message, type })
   setTimeout(() => {
     const idx = toastState.list.findIndex((t) => t.id === id)
     if (idx !== -1) toastState.list.splice(idx, 1)
-  }, 3200)
+  }, duration)
 }

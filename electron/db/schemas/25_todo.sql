@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS `todos` (
   `group_id`    BIGINT       NOT NULL COMMENT '创建时所在课题组ID（冗余，按组筛选用）',
   `title`       VARCHAR(200) NOT NULL COMMENT '待办名称',
   `priority`    VARCHAR(10)  NOT NULL DEFAULT 'medium' COMMENT '紧急程度：low低/medium中/high高',
-  `due_time`    DATETIME     DEFAULT NULL COMMENT '结束时间（全天待办存当天00:00:00）',
+  `due_time`    DATETIME     DEFAULT NULL COMMENT '结束时间（全天待办存当天23:59:59）',
   `all_day`     TINYINT      NOT NULL DEFAULT 0 COMMENT '是否全天：0否，1是',
   `note`        TEXT         DEFAULT NULL COMMENT '备注（多行文本）',
   `tag`         VARCHAR(50)  DEFAULT NULL COMMENT '标签（自定义，如实验/写作/行政）',

@@ -72,6 +72,15 @@ function fmtDateTime(v) {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
 }
 
+// 全天待办：截止时间统一归一到当天 23:59:59。
+// 前端按日期提交，这里再兜一层，避免带时分的值导致「提前 1 天 / 1 小时」算到错误的时间点。
+function normalizeDue(due, allDayFlag) {
+  if (!due) return null
+  if (!allDayFlag) return due
+  const m = String(due).match(/^(\d{4}-\d{2}-\d{2})/)
+  return m ? `${m[1]} 23:59:59` : due
+}
+
 // 周报截止时间：week_key（如 2026-40）对应 ISO 周的周一 00:00:00
 function mondayOfWeek(weekKey) {
   const m = String(weekKey || '').match(/^(\d{4})-(\d{1,2})$/)
@@ -275,11 +284,14 @@ async function saveTodo({ id, title, priority, dueTime, allDay, note, tag, remin
   const tagStr = String(tag == null ? '' : tag).trim().slice(0, 50) || null
   const noteStr = String(note == null ? '' : note).slice(0, 5000) || null
   const allDayFlag = allDay ? 1 : 0
-  const due = dueTime ? fmtDateTime(dueTime) : null
+  const due = normalizeDue(dueTime ? fmtDateTime(dueTime) : null, allDayFlag)
 
   if (id) {
     const existing = await assertOwner(Number(id), me)
     if (existing.status === 'done') throw new ApiError('已完成的待办不可编辑，请先取消完成', 400)
+    // 截止时间或提醒设置变化时清空 reminded_at，否则改过时间的待办将永久不再提醒
+    const dueChanged = fmtDateTime(existing.due_time) !== due
+    const remindChanged = String(existing.remind || 'none') !== r
     await todoRepository.update(Number(id), {
       title: name,
       priority: p,
@@ -289,7 +301,8 @@ async function saveTodo({ id, title, priority, dueTime, allDay, note, tag, remin
       tag: tagStr,
       remind: r,
       source_type: existing.source_type,
-      source_id: existing.source_id
+      source_id: existing.source_id,
+      ...(dueChanged || remindChanged ? { reminded_at: null } : {})
     })
     return { id: Number(id), created: false }
   }
@@ -368,7 +381,7 @@ async function createFromSource({ sourceType, sourceId, title, dueTime, allDay, 
       group_id: Number(group.id),
       title: name,
       priority: p,
-      due_time: dueTime ? fmtDateTime(dueTime) : null,
+      due_time: normalizeDue(dueTime ? fmtDateTime(dueTime) : null, allDay ? 1 : 0),
       all_day: allDay ? 1 : 0,
       note: String(note == null ? '' : note).slice(0, 5000) || null,
       tag: String(tag == null ? '' : tag).trim().slice(0, 50) || null,

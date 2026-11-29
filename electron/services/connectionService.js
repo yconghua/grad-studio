@@ -487,6 +487,17 @@ function list() {
   return { active: connections.active, list }
 }
 
+// 数据源变化后重启依赖数据库的定时任务（待办提醒 / 任务扫描 / 周报 / 学业节点 / 登录日志清理）。
+// 调度器只在应用启动时 start 一次，运行中切换或新增连接后必须重启，否则提醒仍按旧库的节奏空转。
+// 惰性 require：调度器依赖 db 层与通知服务，此处延迟加载可避免服务之间的循环依赖。
+function restartDbSchedulers() {
+  try { require('./todoScheduler').start() } catch (e) { console.error('[connection] 重启待办提醒失败:', e && e.message) }
+  try { require('./taskScheduler').start() } catch (e) { console.error('[connection] 重启任务扫描失败:', e && e.message) }
+  try { require('./reportScheduler').start() } catch (e) { console.error('[connection] 重启周报提醒失败:', e && e.message) }
+  try { require('./academicScheduler').start() } catch (e) { console.error('[connection] 重启学业节点提醒失败:', e && e.message) }
+  try { require('./loginLogScheduler').start() } catch (e) { console.error('[connection] 重启登录日志清理失败:', e && e.message) }
+}
+
 // 切换当前生效连接：先探活，成功才生效并持久化 + 注入连接层
 async function switchConnection(id) {
   const target = connections.list.find((x) => x.id === id)
@@ -499,6 +510,7 @@ async function switchConnection(id) {
   setActiveConfig(cfg) // 关键：让连接池绑定到新连接
   saveConnections()
   notifyDataChanged() // 数据源已切换，通知页面重拉
+  restartDbSchedulers() // 提醒类定时任务改挂到新库
   return { success: true, message: '已切换到「' + target.name + '」' }
 }
 
@@ -529,6 +541,7 @@ async function add(payload) {
     activeConfig = buildConfig(conn)
     setActiveConfig(activeConfig)
     notifyDataChanged() // 首次连接生效，通知页面重拉
+    restartDbSchedulers() // 首次配置数据库：提醒类定时任务此时才具备运行条件
   }
   saveConnections()
   return { success: true, id, message: '已添加连接「' + name + '」，并完成初始化' }
@@ -599,6 +612,7 @@ async function importMany(items) {
     activeConfig = buildConfig(added[0])
     setActiveConfig(activeConfig)
     notifyDataChanged() // 批量导入首条生效，通知页面重拉
+    restartDbSchedulers() // 首条连接生效后启动提醒类定时任务
   }
   saveConnections()
   return {
@@ -655,6 +669,7 @@ async function update(id, payload) {
     activeConfig = cfg
     setActiveConfig(cfg)
     notifyDataChanged() // 当前连接热更新成功，通知页面重拉
+    restartDbSchedulers() // 连接参数热更新后按新库重开定时任务
   }
   connections.list = connections.list.map((x) => (x.id === id ? next : x))
   saveConnections()

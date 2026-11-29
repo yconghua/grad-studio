@@ -149,6 +149,7 @@
   <TaskProgressDialog
     v-if="progressVisible"
     :task-id="taskId"
+    :task="task"
     @close="progressVisible = false"
     @saved="onProgressSaved"
   />

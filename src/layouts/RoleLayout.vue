@@ -106,6 +106,7 @@ import {
 import { useAppName } from '../composables/useAppName'
 import { useSession } from '../composables/useSession'
 import { pathForBiz } from '../config/notificationRoutes'
+import { showToast } from '../composables/useToast'
 import logoUrl from '../assets/logo.ico'
 
 // 导航项 icon 名字符串 → 图标组件（缺失时该项不渲染图标，不影响布局）
@@ -339,10 +340,17 @@ async function refreshNotificationUnread() {
 
 // 事件驱动：NotificationPoller 推送 unreadTotal 更新角标；
 // type='navigate'（点击系统通知）时按业务类型跳转对应路由
+// 待办提醒额外弹一条应用内 toast：窗口在前台时不会弹原生通知，只刷角标容易被忽略
 function onNotificationPush(data) {
   if (!data) return
   if (data.unreadTotal !== undefined) {
     notificationUnreadCount.value = Number(data.unreadTotal) || 0
+  }
+  if (data.type === 'new' && data.latest && data.latest.typeKey === 'todo_remind') {
+    const text = data.latest.summary
+      ? `${data.latest.title}（${data.latest.summary}）`
+      : (data.latest.title || '有新待办提醒')
+    showToast(text, 'info', 6000)
   }
   if (data.type === 'navigate' && data.bizType) {
     const user = getSessionUser()
