@@ -88,13 +88,13 @@
   </div>
 
   <!-- 公告行详情弹窗 -->
-  <RowDetailDialog v-model:visible="detailVisible" :title="detailTitle" :row="detailRow" :fields="detailFields" size="lg" />
+  <NoticeDetailDialog v-model:visible="detailVisible" :notice="detailRow" show-group />
 </template>
 
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
-import RowDetailDialog from '../../components/common/RowDetailDialog.vue'
+import NoticeDetailDialog from '../../components/notice/NoticeDetailDialog.vue'
 import NoticeFormDialog from '../../components/notice/NoticeFormDialog.vue'
 import NoticeStatsDialog from '../../components/notice/NoticeStatsDialog.vue'
 import { listNotices, getNotice, deleteNotice, toggleNoticeTop } from '../../api'
@@ -140,31 +140,13 @@ const noticeStatusClass = (s) => (Number(s) === 2 ? 'tag' : 'tag tag-blue')
 // ===== 行详情 =====
 const detailVisible = ref(false)
 const detailRow = ref(null)
-const detailFields = ref([])
-const detailTitle = ref('')
-// 公告详情字段：内容全文在弹窗内完整展示；不含内部发布人 id
-const noticeDetailFields = [
-  { key: 'id', label: 'ID' },
-  { key: 'groupId', label: '所属课题组', render: (v, row) => row.groupName || (v ? `课题组 #${v}` : '-') },
-  { key: 'title', label: '标题' },
-  { key: 'publisherName', label: '发布人' },
-  { key: 'isTop', label: '置顶', render: (v) => (v ? '是' : '否') },
-  { key: 'status', label: '状态', render: noticeStatusText },
-  { key: 'publishTime', label: '发布时间' },
-  { key: 'content', label: '内容', markdown: true }
-]
-function openDetail(row, fields, title) {
-  detailRow.value = row
-  detailFields.value = fields
-  detailTitle.value = title
-  detailVisible.value = true
-}
 
 // 行点击 / 全局搜索直达统一走详情接口：目标公告可能不在当前列表页，按 id 直接取
 async function openDetailById(id) {
   const res = await getNotice(id)
   if (res && res.success) {
-    openDetail(res.data, noticeDetailFields, '公告详情')
+    detailRow.value = res.data
+    detailVisible.value = true
   } else {
     dialogAlert((res && res.message) || '加载公告详情失败')
   }

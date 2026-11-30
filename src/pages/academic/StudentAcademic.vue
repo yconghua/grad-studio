@@ -13,28 +13,33 @@
     <div v-if="!data" class="card card-loading">加载中…</div>
 
     <template v-else>
-      <div class="card ac-overview">
-        <div class="ac-overview__item"><span class="ac-overview__label">培养类型</span><b>{{ data.stageTypeLabel }}</b></div>
-        <div class="ac-overview__item"><span class="ac-overview__label">课题组</span><b>{{ data.groupName || '未入组' }}</b></div>
-        <div class="ac-overview__item"><span class="ac-overview__label">节点进度</span><b>{{ data.summary.done }} / {{ data.summary.total }}</b></div>
-        <div class="ac-overview__item"><span class="ac-overview__label">完成率</span><b>{{ progress }}%</b></div>
-      </div>
+      <div class="ac-layout">
+        <aside class="card ac-side">
+          <AcademicOverview :data="data" />
+        </aside>
 
-      <div class="card">
-        <AcademicTimeline :nodes="data.nodes">
-          <template #actions="{ node }">
-            <button
-              v-if="!node.record || node.record.status !== 'confirmed'"
-              class="btn btn-sm"
-              @click="openEdit(node)"
-            >{{ node.record ? '修改' : '填写' }}</button>
-            <button
-              v-if="node.record && node.record.status === 'pending'"
-              class="btn btn-sm btn-primary"
-              @click="submit(node)"
-            >提交</button>
-          </template>
-        </AcademicTimeline>
+        <section class="ac-main">
+          <div class="ac-main__head">
+            <span class="ac-main__title">培养时间线</span>
+            <span class="ac-main__hint">共 {{ data.summary.total }} 个节点，按计划顺序推进</span>
+          </div>
+          <div class="card ac-timeline-card">
+            <AcademicTimeline :nodes="data.nodes">
+              <template #actions="{ node }">
+                <button
+                  v-if="!node.record || node.record.status !== 'confirmed'"
+                  class="btn btn-sm"
+                  @click="openEdit(node)"
+                >{{ node.record ? '修改' : '填写' }}</button>
+                <button
+                  v-if="node.record && node.record.status === 'pending'"
+                  class="btn btn-sm btn-primary"
+                  @click="submit(node)"
+                >提交</button>
+              </template>
+            </AcademicTimeline>
+          </div>
+        </section>
       </div>
     </template>
 
@@ -43,8 +48,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import AcademicTimeline from './AcademicTimeline.vue'
+import AcademicOverview from './AcademicOverview.vue'
 import AcademicEditDialog from './AcademicEditDialog.vue'
 import { getAcademicRecords, saveAcademicRecord, submitAcademicRecord, exportAcademic } from '../../api'
 import { dialogAlert, dialogConfirm } from '../../composables/useDialog'
@@ -54,11 +60,6 @@ import { useAutoRefresh } from '../../composables/useAutoRefresh'
 const data = ref(null)
 const editVisible = ref(false)
 const editNode = ref(null)
-
-const progress = computed(() => {
-  if (!data.value || !data.value.summary || !data.value.summary.total) return 0
-  return Math.round((data.value.summary.done / data.value.summary.total) * 100)
-})
 
 async function load() {
   const res = await getAcademicRecords()
@@ -114,14 +115,47 @@ useAutoRefresh(load)
 
 <style scoped>
 .page-actions { margin-left: auto; }
-.ac-overview {
-  display: flex;
-  gap: 28px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-  padding: 14px 18px;
+.ac-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
 }
-.ac-overview__item { display: flex; align-items: baseline; gap: 8px; }
-.ac-overview__label { font-size: 13px; color: var(--text-2, #6b7280); }
+.ac-side {
+  position: sticky;
+  top: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.ac-main {
+  min-width: 0;
+}
+.ac-main__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.ac-main__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.ac-main__hint {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.ac-timeline-card {
+  padding: 16px 18px 4px;
+}
 .card-loading { padding: 30px; text-align: center; color: var(--text-3, #9aa0aa); }
+
+@media (max-width: 1080px) {
+  .ac-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ac-side {
+    position: static;
+  }
+}
 </style>

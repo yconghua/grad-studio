@@ -107,7 +107,14 @@
     </template>
 
     <TodoEditDialog v-model:open="editVisible" :row="editRow" :source="editSource" @saved="refreshAll" @goto="gotoTodo" />
-    <RowDetailDialog v-model:visible="detailVisible" title="待办详情" :row="detailRow" :fields="detailFields" size="lg" />
+    <TodoDetailDialog
+      v-model:visible="detailVisible"
+      :todo="detailRow"
+      @edit="onDetailEdit"
+      @toggle="onDetailToggle"
+      @remove="onDetailRemove"
+      @source="onDetailSource"
+    />
   </div>
 </template>
 
@@ -116,7 +123,7 @@ import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TodoEditDialog from '../../components/todo/TodoEditDialog.vue'
 import TodoCalendar from '../../components/todo/TodoCalendar.vue'
-import RowDetailDialog from '../../components/common/RowDetailDialog.vue'
+import TodoDetailDialog from '../../components/todo/TodoDetailDialog.vue'
 import { getMyTodos, getMyTodoSummary, toggleTodoDone, removeTodo } from '../../api'
 import { useSession } from '../../composables/useSession'
 import { dialogAlert, dialogConfirm } from '../../composables/useDialog'
@@ -150,20 +157,6 @@ const editRow = ref(null)
 const editSource = ref(null)
 const detailVisible = ref(false)
 const detailRow = ref(null)
-
-const detailFields = [
-  { label: '名称', key: 'title' },
-  { label: '紧急程度', key: 'priority', render: (v) => priorityLabel(v) },
-  { label: '结束时间', key: 'dueTime', render: (v) => v || '-' },
-  { label: '全天', key: 'allDay', render: (v) => (v ? '是' : '否') },
-  { label: '标签', key: 'tag', render: (v) => v || '-' },
-  { label: '提醒', key: 'remind', render: (v) => ({ none: '不提醒', '1h': '提前 1 小时', '1d': '提前 1 天' }[v] || '-') },
-  { label: '来源', key: 'sourceLabel', render: (v) => v || '手动新建' },
-  { label: '状态', key: 'status', render: (v) => (v === 'done' ? '已完成' : '待办') },
-  { label: '完成时间', key: 'doneAt', render: (v) => v || '-' },
-  { label: '创建时间', key: 'createdAt', render: (v) => v || '-' },
-  { label: '备注', key: 'note', render: (v) => v || '-' }
-]
 
 // 逾期判断：未完成且结束时间已过
 function isOverdue(row) {
@@ -255,32 +248,51 @@ function sourceJump(row) {
   else if (row.sourceType === 'notice') router.push({ path: `${basePath}/notices`, query: { open: row.sourceId } })
 }
 // 转换已存在跳转（TodoEditDialog @goto）
-function gotoTodo(id) {
-  openDetail({ id: Number(id) })
-  load()
+async function gotoTodo(id) {
+  await load()
+  const found = list.value.find((r) => Number(r.id) === Number(id))
+  openDetail(found || { id: Number(id) })
 }
 async function toggleDone(row) {
   const res = await toggleTodoDone(row.id)
   if (res && res.success) {
     await refreshAfterWrite(res.data && res.data.status === 'done' ? '已完成' : '已取消完成')
     refreshAll()
-  } else {
-    dialogAlert((res && res.message) || '操作失败')
+    return true
   }
+  dialogAlert((res && res.message) || '操作失败')
+  return false
 }
 async function removeRow(row) {
   const tip = row.sourceType
     ? `\n该待办由「${row.sourceLabel || row.sourceType}」转换而来，删除后该来源将不能再转为待办。`
     : ''
-  const ok = await dialogConfirm(`确定删除待办「${row.title}」吗？${tip}`, '删除待办')
-  if (!ok) return
+  const ok = await dialogConfirm(`确定删除待办「${row.title || '未命名待办'}」吗？${tip}`, '删除待办')
+  if (!ok) return false
   const res = await removeTodo(row.id)
   if (res && res.success) {
     await refreshAfterWrite('已删除')
     refreshAll()
-  } else {
-    dialogAlert((res && res.message) || '删除失败')
+    return true
   }
+  dialogAlert((res && res.message) || '删除失败')
+  return false
+}
+
+// 详情弹窗内操作：完成后关闭详情，避免展示已被修改的旧数据
+function onDetailEdit(row) {
+  detailVisible.value = false
+  openEdit(row)
+}
+async function onDetailToggle(row) {
+  if (await toggleDone(row)) detailVisible.value = false
+}
+async function onDetailRemove(row) {
+  if (await removeRow(row)) detailVisible.value = false
+}
+function onDetailSource(row) {
+  detailVisible.value = false
+  sourceJump(row)
 }
 
 onMounted(async () => {

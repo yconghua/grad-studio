@@ -1,6 +1,6 @@
 <template>
   <div v-if="visible" class="modal-mask" @click.self="close">
-    <div class="modal md">
+    <div class="modal lg">
       <div class="modal-hero">
         <div class="hero-main">
           <div class="hero-kicker">成果详情</div>
@@ -15,80 +15,112 @@
         <button class="modal-close" @click="close">×</button>
       </div>
       <div class="modal-body">
-        <div class="meter-head">
-          <span>时间进度</span>
-          <b>{{ stageDone }} / {{ timeline.length || 0 }} 个节点已确认</b>
+        <div class="progress-card">
+          <div class="progress-copy">
+            <span class="progress-label">时间进度</span>
+            <strong class="progress-value">{{ stagePercent }}</strong>
+            <span class="progress-sub">{{ stageDone }} / {{ timeline.length || 0 }} 个节点已确认</span>
+          </div>
+          <div class="meter"><i :style="{ width: stagePercent }"></i></div>
         </div>
-        <div class="meter" style="margin-bottom: 16px"><i :style="{ width: stagePercent }"></i></div>
 
         <div class="section-head"><span>成果信息</span></div>
         <div class="kv-grid">
-          <div class="kv-item"><div class="k">发表载体</div><div class="v">{{ row.venue || '-' }}</div></div>
-          <div class="kv-item"><div class="k">级别</div><div class="v">{{ row.level || '-' }}</div></div>
-          <div class="kv-item"><div class="k">作者</div><div class="v">{{ row.authors || '-' }}</div></div>
-          <div class="kv-item"><div class="k">第一作者</div><div class="v">{{ row.isFirst ? '是' : '否' }}</div></div>
-          <div class="kv-item"><div class="k">发表 / 授权日期</div><div class="v">{{ row.publishDate || '-' }}</div></div>
-          <div class="kv-item"><div class="k">附件</div>
-            <div class="attach-box">
-              <div v-if="!attachments.length" class="attach-empty">无附件</div>
-              <div v-for="a in attachments" :key="a.id" class="attach-item">
-                <span class="attach-icon">📎</span>
-                <span class="attach-name" :title="a.file_name">{{ a.file_name }}</span>
-                <span class="attach-size">{{ sizeText(a.file_size) }}</span>
-                <button type="button" class="btn btn-sm" @click="onDownload(a)">下载</button>
-              </div>
-            </div>
+          <div class="kv-item">
+            <div class="k">发表载体</div>
+            <div class="v v-strong">{{ row.venue || '—' }}</div>
+          </div>
+          <div class="kv-item">
+            <div class="k">级别</div>
+            <div class="v v-strong">{{ row.level || '—' }}</div>
+          </div>
+          <div class="kv-item">
+            <div class="k">发表 / 授权日期</div>
+            <div class="v">{{ row.publishDate || '—' }}</div>
+          </div>
+          <div class="kv-item">
+            <div class="k">第一作者</div>
+            <div class="v">{{ row.isFirst ? '是' : '否' }}</div>
           </div>
         </div>
 
-        <div class="kv-grid" style="margin-top: 10px">
+        <div class="section-head"><span>作者与归属</span></div>
+        <div class="kv-grid">
           <div class="kv-item is-block">
-            <div class="k">成果说明</div>
-            <div class="v">{{ row.description || '-' }}</div>
+            <div class="k">作者</div>
+            <div class="v">{{ row.authors || '—' }}</div>
           </div>
-          <div v-if="row.rejectReason" class="kv-item is-block">
-            <div class="k">退回意见</div>
-            <div class="v" style="color: var(--danger)">{{ row.rejectReason }}</div>
+          <div class="kv-item">
+            <div class="k">学生</div>
+            <div class="v">{{ row.user.realName || row.user.username }}</div>
           </div>
-          <div class="kv-item is-block">
-            <div class="k">时间进度</div>
-            <div class="stage-box">
-              <div v-if="stageLoading" class="stage-empty">加载中…</div>
-              <template v-else>
-                <div v-for="(s, i) in timeline" :key="s.nodeKey" class="stage-row" :class="{ 'stage-row--done': s.record && s.record.status === 'confirmed' }">
-                  <div class="stage-row__main">
-                    <span class="stage-idx">{{ i + 1 }}</span>
-                    <span class="stage-name">{{ s.nodeName }}</span>
-                    <span :class="stageTagClass(s)">{{ stageStatusLabel(s) }}</span>
-                    <span class="stage-date">{{ s.record ? (s.record.happenDate || '待填写日期') : '' }}</span>
-                  </div>
-                  <div v-if="s.record && (s.record.remark || s.record.rejectReason)" class="stage-note">
-                    <span v-if="s.record.remark">备注：{{ s.record.remark }}</span>
-                    <span v-if="s.record.rejectReason" style="color: var(--danger)">退回意见：{{ s.record.rejectReason }}</span>
-                  </div>
-                  <div v-if="s.record && s.record.reviewedBy" class="stage-meta">审核：导师 · {{ s.record.reviewedAt || '' }}</div>
-                  <div class="stage-actions">
-                    <template v-if="mode === 'student' && row.status !== 'confirmed'">
-                      <button v-if="!s.record" class="btn btn-sm btn-primary" @click="openRecord(s)">填写</button>
-                      <template v-else-if="s.record.status === 'pending'">
-                        <button class="btn btn-sm" @click="openRecord(s)">修改</button>
-                        <button class="btn btn-sm btn-primary" :disabled="stageActing" @click="submitNode(s)">提交</button>
-                      </template>
-                      <span v-else-if="s.record.status === 'submitted'" class="stage-hint">待导师确认</span>
-                    </template>
-                    <template v-else-if="mode === 'mentor'">
-                      <template v-if="s.record && s.record.status === 'submitted'">
-                        <button class="btn btn-sm btn-primary" :disabled="stageActing" @click="confirmNode(s)">确认</button>
-                        <button class="btn btn-sm" :disabled="stageActing" @click="openNodeReturn(s)">退回</button>
-                      </template>
-                      <button v-else-if="s.record && s.record.status === 'confirmed'" class="btn btn-sm" :disabled="stageActing" @click="openNodeReturn(s)">退回</button>
-                    </template>
-                  </div>
-                </div>
-                <div v-if="!timeline.length" class="stage-empty">该成果类型暂未配置进度节点</div>
-              </template>
+          <div class="kv-item">
+            <div class="k">学号</div>
+            <div class="v">{{ row.user.userNo || '—' }}</div>
+          </div>
+        </div>
+
+        <div class="section-head"><span>附件</span></div>
+        <div class="attachment-card">
+          <div v-if="!attachments.length" class="attach-empty">
+            <PaperClipOutlined class="attach-empty-icon" />
+            <span>暂无附件</span>
+          </div>
+          <div v-for="a in attachments" :key="a.id" class="attach-item">
+            <PaperClipOutlined class="attach-icon" />
+            <span class="attach-name" :title="a.file_name">{{ a.file_name }}</span>
+            <span class="attach-size">{{ sizeText(a.file_size) }}</span>
+            <button type="button" class="btn btn-sm" @click="onDownload(a)">下载</button>
+          </div>
+        </div>
+
+        <div class="section-head"><span>成果说明</span></div>
+        <div class="desc-card" :class="{ 'is-empty': !row.description }">{{ row.description || '未填写成果说明' }}</div>
+
+        <div v-if="row.rejectReason" class="reject-card">
+          <div class="reject-title">退回意见</div>
+          <p class="reject-text">{{ row.rejectReason }}</p>
+        </div>
+
+        <div class="section-head section-head--split">
+          <span>节点记录</span>
+          <span class="section-sub">{{ stageDone }} / {{ timeline.length || 0 }} 个节点已确认</span>
+        </div>
+        <div class="stage-box">
+          <div v-if="stageLoading" class="stage-empty">加载中…</div>
+          <template v-else>
+            <div v-for="(s, i) in timeline" :key="s.nodeKey" class="stage-row" :class="{ 'stage-row--done': s.record && s.record.status === 'confirmed' }">
+              <div class="stage-row__main">
+                <span class="stage-idx">{{ i + 1 }}</span>
+                <span class="stage-name">{{ s.nodeName }}</span>
+                <span :class="stageTagClass(s)">{{ stageStatusLabel(s) }}</span>
+                <span class="stage-date">{{ s.record ? (s.record.happenDate || '待填写日期') : '' }}</span>
+              </div>
+              <div v-if="s.record && (s.record.remark || s.record.rejectReason)" class="stage-note">
+                <span v-if="s.record.remark">备注：{{ s.record.remark }}</span>
+                <span v-if="s.record.rejectReason" style="color: var(--danger)">退回意见：{{ s.record.rejectReason }}</span>
+              </div>
+              <div v-if="s.record && s.record.reviewedBy" class="stage-meta">审核：导师 · {{ s.record.reviewedAt || '' }}</div>
+              <div class="stage-actions">
+                <template v-if="mode === 'student' && row.status !== 'confirmed'">
+                  <button v-if="!s.record" class="btn btn-sm btn-primary" @click="openRecord(s)">填写</button>
+                  <template v-else-if="s.record.status === 'pending'">
+                    <button class="btn btn-sm" @click="openRecord(s)">修改</button>
+                    <button class="btn btn-sm btn-primary" :disabled="stageActing" @click="submitNode(s)">提交</button>
+                  </template>
+                  <span v-else-if="s.record.status === 'submitted'" class="stage-hint">待导师确认</span>
+                </template>
+                <template v-else-if="mode === 'mentor'">
+                  <template v-if="s.record && s.record.status === 'submitted'">
+                    <button class="btn btn-sm btn-primary" :disabled="stageActing" @click="confirmNode(s)">确认</button>
+                    <button class="btn btn-sm" :disabled="stageActing" @click="openNodeReturn(s)">退回</button>
+                  </template>
+                  <button v-else-if="s.record && s.record.status === 'confirmed'" class="btn btn-sm" :disabled="stageActing" @click="openNodeReturn(s)">退回</button>
+                </template>
+              </div>
             </div>
-          </div>
+            <div v-if="!timeline.length" class="stage-empty">该成果类型暂未配置进度节点</div>
+          </template>
         </div>
       </div>
       <div class="modal-foot">
@@ -165,6 +197,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { PaperClipOutlined } from '@ant-design/icons-vue'
 import AchievementEditDialog from './AchievementEditDialog.vue'
 import AchievementStageRecordDialog from './AchievementStageRecordDialog.vue'
 import {
@@ -465,55 +498,159 @@ async function remove() {
   outline: none;
   box-sizing: border-box;
 }
-.attach-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-sm);
+.progress-card {
+  padding: 14px 16px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
   background: var(--bg-muted);
 }
-.attach-empty { font-size: 12px; color: var(--text-3, #9aa0aa); }
-.attach-item { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.attach-icon { color: var(--text-2, #6b7280); }
+.progress-copy {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  margin-bottom: 8px;
+}
+.progress-label {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.progress-value {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.progress-sub {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.kv-item .k {
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.kv-item .v {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+}
+.kv-item .v.v-strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+.attachment-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-muted);
+}
+.attach-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 12px 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.attach-empty-icon {
+  font-size: 18px;
+  color: var(--text-3);
+}
+.attach-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+.attach-icon {
+  color: var(--primary);
+}
 .attach-name {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text, #111827);
+  color: var(--text);
 }
-.attach-size { color: var(--text-3, #9aa0aa); }
+.attach-size {
+  color: var(--text-3);
+}
+.desc-card {
+  padding: 14px 16px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  background: var(--bg-card);
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.desc-card.is-empty {
+  color: var(--text-3);
+}
+.reject-card {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--danger) 24%, var(--border-light));
+  border-radius: var(--radius-lg);
+  background: var(--danger-soft);
+}
+.reject-title {
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--danger);
+}
+.reject-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--danger);
+  white-space: pre-wrap;
+}
+.section-head--split .section-sub {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
 .stage-box {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 8px;
 }
 .stage-row {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px 8px;
-  border-radius: var(--radius-sm, 6px);
-  background: var(--bg-card, #fff);
-  border-left: 3px solid var(--border, #e5e7eb);
+  gap: 5px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-light);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-card);
 }
 .stage-row--done { border-left-color: var(--success); }
 .stage-row__main { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .stage-idx {
-  width: 18px; height: 18px; line-height: 18px; text-align: center;
-  font-size: 11px; color: var(--text-2, #6b7280);
-  background: var(--bg-2, #f3f4f6); border-radius: 50%;
+  width: 20px; height: 20px; line-height: 20px; text-align: center;
+  font-size: 11px; color: var(--text-2);
+  background: var(--bg-muted); border-radius: 50%;
 }
-.stage-name { font-size: 13px; font-weight: 600; color: var(--text, #111827); }
-.stage-date { font-size: 12px; color: var(--text-2, #6b7280); }
-.stage-note { font-size: 12px; color: var(--text-2, #6b7280); display: flex; gap: 12px; flex-wrap: wrap; padding-left: 26px; }
-.stage-meta { font-size: 11px; color: var(--text-3, #9aa0aa); padding-left: 26px; }
+.stage-name { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.stage-date { font-size: 12px; color: var(--text-2); }
+.stage-note { font-size: 12px; color: var(--text-2); display: flex; gap: 12px; flex-wrap: wrap; padding-left: 28px; }
+.stage-meta { font-size: 11px; color: var(--text-3); padding-left: 28px; }
 .stage-actions { margin-left: auto; display: flex; gap: 6px; align-items: center; }
 .stage-hint { font-size: 12px; color: var(--warning); }
-.stage-empty { font-size: 12px; color: var(--text-3, #9aa0aa); padding: 6px 0; }
+.stage-empty { font-size: 12.5px; color: var(--text-3); padding: 8px 0; }
 .tag-ok { background: var(--success-soft); color: var(--success); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
 .tag-warn { background: var(--warning-soft); color: var(--warning); font-size: 12px; padding: 1px 8px; border-radius: 10px; }
 .tag-off { background: var(--gray-soft); color: var(--text-3); font-size: 12px; padding: 1px 8px; border-radius: 10px; }

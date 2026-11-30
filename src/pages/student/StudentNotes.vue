@@ -65,11 +65,14 @@
           </tr>
         </tbody>
       </table>
-      <div v-if="totalPages > 1" class="pager">
-        <button type="button" class="btn btn-sm" :disabled="page <= 1" @click="page--; load()">上一页</button>
-        <span>第 {{ page }} / {{ totalPages }} 页</span>
-        <button type="button" class="btn btn-sm" :disabled="page >= totalPages" @click="page++; load()">下一页</button>
-      </div>
+      <TablePager
+        :page="page"
+        :total-pages="totalPages"
+        :total="total"
+        unit="条"
+        :disabled="loading"
+        @change="onPageChange"
+      />
     </div>
 
     <NoteEditDialog
@@ -99,6 +102,7 @@ import { useAutoRefresh } from '../../composables/useAutoRefresh'
 import { refreshAfterWrite } from '../../composables/useGlobalRefresh'
 import NoteEditDialog from '../../components/note/NoteEditDialog.vue'
 import NoteDetailDialog from '../../components/note/NoteDetailDialog.vue'
+import TablePager from '../../components/common/TablePager.vue'
 
 // ===== 列表 =====
 const tab = ref('active') // active 我的笔记 / deleted 回收站
@@ -108,6 +112,7 @@ const sortField = ref('')
 const sortOrder = ref('')
 const page = ref(1)
 const totalPages = ref(1)
+const total = ref(0)
 const list = ref([])
 const loading = ref(false)
 
@@ -142,15 +147,24 @@ async function load() {
     const d = res && res.data
     if (res && res.success && d) {
       list.value = d.list || []
+      total.value = d.total || 0
       totalPages.value = d.totalPages || 1
       page.value = d.page || 1
     }
   } catch (e) {
     // 列表加载失败：保留旧数据并清空，避免展示陈旧内容
     list.value = []
+    total.value = 0
+    totalPages.value = 1
   } finally {
     loading.value = false
   }
+}
+
+function onPageChange(nextPage) {
+  if (loading.value || nextPage === page.value) return
+  page.value = nextPage
+  load()
 }
 
 function switchTab(t) {

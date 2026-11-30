@@ -19,29 +19,24 @@
     </div>
 
     <!-- 公告列表（卡片式，只读；内容截断预览，点击卡片弹详情窗口查看全文） -->
-    <div v-else class="panel notice-card" :class="{ 'notice-hit': highlightId === n.id }" :data-notice-id="n.id" style="margin-bottom: 12px" v-for="n in list" :key="n.id" @click="openDetailById(n.id)">
-      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
-        <h3 style="margin: 0; font-size: 15px; color: var(--text); flex: 1; min-width: 200px">{{ n.title }}</h3>
-        <span v-if="n.isTop" class="tag">置顶</span>
-        <span :class="n.read ? 'tag tag-blue' : 'tag tag-red'" style="margin-left: auto">
-          {{ n.read ? '已读' : '未读' }}
-        </span>
-      </div>
-      <p style="font-size: 12px; color: var(--text-disabled); margin: 6px 0 10px">发布于 {{ n.publishTime }} · {{ n.publisherName }}</p>
-      <div class="notice-preview">
-        <NoticeContent :content="n.content" />
-      </div>
-      <div style="margin-top: 12px; text-align: right">
-        <button v-if="!n.read" class="btn btn-primary btn-sm" :disabled="readingId === n.id" @click.stop="doRead(n)">
-          {{ readingId === n.id ? '标记中…' : '标记已读' }}
-        </button>
-        <span v-else style="font-size: 13px; color: var(--success)">已读</span>
+    <div v-else class="notice-list">
+      <NoticeCard
+        v-for="n in list"
+        :key="n.id"
+        :notice="n"
+        :reading="readingId === n.id"
+        :highlight="highlightId === n.id"
+        @open="openDetailById"
+        @read="doRead"
+      />
+      <div v-if="list.length === 0" class="panel">
+        <div class="empty">暂无公告</div>
       </div>
     </div>
 
     <!-- 公告详情弹窗（统一走 notice:get，查看全文） -->
-    <RowDetailDialog v-model:visible="detailVisible" :title="detailTitle" :row="detailRow" :fields="detailFields" size="lg">
-      <template #footer>
+    <NoticeDetailDialog v-model:visible="detailVisible" :notice="detailRow" :read-state="detailReadState">
+      <template #actions>
         <button
           v-if="detailRow"
           type="button"
@@ -51,14 +46,10 @@
           @click="openTodo"
         >{{ todoLabel }}</button>
       </template>
-    </RowDetailDialog>
+    </NoticeDetailDialog>
 
     <!-- 转为待办（新建弹窗，来源预填；转换不会修改原记录） -->
     <TodoEditDialog v-model:open="todoVisible" :source="todoSource" @saved="onTodoSaved" @goto="onTodoGoto" />
-
-    <div v-if="!notInGroup && list.length === 0" class="panel">
-      <div class="empty">暂无公告</div>
-    </div>
 
     <div class="pager" v-if="!notInGroup && totalPages > 1">
       <button class="btn btn-sm" :disabled="page <= 1" @click="page--; load()">上一页</button>
@@ -72,8 +63,8 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listNotices, markNoticeRead, markAllNoticeRead, getNotice } from '../../api'
-import NoticeContent from '../../components/notice/NoticeContent.vue'
-import RowDetailDialog from '../../components/common/RowDetailDialog.vue'
+import NoticeCard from '../../components/notice/NoticeCard.vue'
+import NoticeDetailDialog from '../../components/notice/NoticeDetailDialog.vue'
 import TodoEditDialog from '../../components/todo/TodoEditDialog.vue'
 import { dialogAlert } from '../../composables/useDialog'
 import { refreshAfterWrite } from '../../composables/useGlobalRefresh'
@@ -111,22 +102,13 @@ async function markAllRead() {
 // 公告详情弹窗：统一走 notice:get（内容不再内联展示，窗口内查看全文）
 const detailVisible = ref(false)
 const detailRow = ref(null)
-const detailFields = ref([])
-const detailTitle = ref('')
-const noticeDetailFields = [
-  { key: 'id', label: 'ID' },
-  { key: 'title', label: '标题' },
-  { key: 'isTop', label: '置顶', render: (v) => (v ? '是' : '否') },
-  { key: 'publisherName', label: '发布人' },
-  { key: 'publishTime', label: '发布时间' },
-  { key: 'content', label: '内容', markdown: true }
-]
+const detailReadState = ref('')
 async function openDetailById(id) {
   const res = await getNotice(id)
   if (res && res.success) {
     detailRow.value = res.data
-    detailFields.value = noticeDetailFields
-    detailTitle.value = '公告详情'
+    const cached = list.value.find((n) => Number(n.id) === Number(id))
+    detailReadState.value = cached ? (cached.read ? 'read' : 'unread') : ''
     detailVisible.value = true
     refreshTodoState('notice', res.data.id)
   } else {
@@ -237,26 +219,11 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-/* 搜索直达定位的公告卡片：主色描边高亮 */
-.notice-hit {
-  outline: 2px solid var(--primary);
-  border-radius: var(--radius-md);
-}
-/* 公告内容预览：截断显示，全文在详情弹窗中查看（底部渐变提示还有内容） */
-.notice-preview {
-  max-height: 96px;
-  overflow: hidden;
-  position: relative;
-  word-break: break-word;
-}
-.notice-preview::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 28px;
-  background: linear-gradient(transparent, var(--bg-card));
-  pointer-events: none;
+.notice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 1000px;
+  margin-bottom: 16px;
 }
 </style>
