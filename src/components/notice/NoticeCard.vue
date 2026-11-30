@@ -81,6 +81,8 @@ function toPlainText(raw) {
   display: flex;
   flex-direction: column;
   gap: 9px;
+  width: 100%;
+  min-width: 0;
   padding: 16px 18px 13px 20px;
   background: var(--bg-card);
   border: 1px solid var(--border);

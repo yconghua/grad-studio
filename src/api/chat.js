@@ -5,6 +5,12 @@ export function openOrCreateChat(targetUserId) {
 export function createGroupChat(title, memberIds) {
   return window.api.chat.createGroup({ title, memberIds })
 }
+export function getChatGroupPresets(groupId) {
+  return window.api.chat.groupPresets({ groupId })
+}
+export function createGroupFromPreset(presetKey, title, groupId) {
+  return window.api.chat.createGroupPreset({ presetKey, title, groupId })
+}
 export function listChatSessions() {
   return window.api.chat.listSessions()
 }

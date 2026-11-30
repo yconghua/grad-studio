@@ -170,6 +170,8 @@ contextBridge.exposeInMainWorld('api', {
   chat: {
     openOrCreate: createInvoke('chat:open-or-create'),
     createGroup: createInvoke('chat:create-group'),
+    groupPresets: createInvoke('chat:group-presets'),
+    createGroupPreset: createInvoke('chat:create-group-preset'),
     listSessions: createInvoke('chat:list-sessions'),
     listMembers: createInvoke('chat:list-members'),
     setMutedAll: createInvoke('chat:set-muted-all'),

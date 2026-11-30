@@ -178,6 +178,48 @@ class UserRepository extends BaseRepository {
   }
 
   /**
+   * 快捷建群 / 群成员范围查询：启用用户按角色 / 课题组 / 导师过滤。
+   * @param {{ role?: string, groupId?: number, mentorId?: number, excludeUserId?: number }} filters
+   * @returns {{ clause: string, values: any[] }}
+   */
+  _buildChatScopeWhere({ role, groupId, mentorId, excludeUserId } = {}) {
+    const conditions = [{ field: 'status', op: '=', value: ACCOUNT_STATUS_ENABLED }]
+    if (role) conditions.push({ field: 'role', op: '=', value: role })
+    if (groupId) conditions.push({ field: 'group_id', op: '=', value: Number(groupId) })
+    if (mentorId) conditions.push({ field: 'mentor_id', op: '=', value: Number(mentorId) })
+    if (excludeUserId) conditions.push({ field: 'id', op: '<>', value: Number(excludeUserId) })
+    return buildWhereClause(conditions, 'u')
+  }
+
+  /**
+   * 快捷建群可拉取成员（启用账号，排除指定用户）。
+   * @param {{ role?: string, groupId?: number, mentorId?: number, excludeUserId?: number, limit?: number }} filters
+   * @returns {Object[]} id / username / real_name / role
+   */
+  async listEnabledForChatScope(filters = {}) {
+    const { clause, values } = this._buildChatScopeWhere(filters)
+    const lmt = filters.limit ? Math.max(1, parseInt(filters.limit, 10) || 0) : 0
+    const sql =
+      'SELECT u.id, u.username, u.real_name, u.role FROM `users` u ' +
+      `${clause} ORDER BY u.id ASC` +
+      (lmt ? ` LIMIT ${lmt}` : '')
+    const [rows] = await this._execute(sql, values, 'listEnabledForChatScope')
+    return rows || []
+  }
+
+  /**
+   * 快捷建群范围人数（启用账号，排除指定用户）。
+   * @param {{ role?: string, groupId?: number, mentorId?: number, excludeUserId?: number }} filters
+   * @returns {number}
+   */
+  async countEnabledForChatScope(filters = {}) {
+    const { clause, values } = this._buildChatScopeWhere(filters)
+    const sql = `SELECT COUNT(*) AS total FROM \`users\` u ${clause}`
+    const [rows] = await this._execute(sql, values, 'countEnabledForChatScope')
+    return Number(rows[0] && rows[0].total) || 0
+  }
+
+  /**
    * 新增用户（密码需调用方先 bcrypt 哈希后传入）
    * @param {{ username: string, passwordHash: string, role: string, status?: number, mustChangePassword?: number, ...profile }} param
    * @returns {number} 新用户 id

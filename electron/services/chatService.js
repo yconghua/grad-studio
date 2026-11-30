@@ -17,13 +17,20 @@
  * markUserDeleted 不做事务，须由 userService 的删除事务包裹调用。
  */
 const userRepository = require('../db/repositories/userRepository')
+const groupRepository = require('../db/repositories/groupRepository')
 const chatSessionRepository = require('../db/repositories/chatSessionRepository')
 const chatSessionMemberRepository = require('../db/repositories/chatSessionMemberRepository')
 const chatMessageRepository = require('../db/repositories/chatMessageRepository')
 const authService = require('./authService')
 const ApiError = require('./apiError')
 const { runTransaction } = require('../db/connection')
-const { ACCOUNT_STATUS_ENABLED } = require('../../shared/constants')
+const {
+  ACCOUNT_STATUS_ENABLED,
+  ROLE_SUPER_ADMIN,
+  ROLE_GROUP_ADMIN,
+  ROLE_MENTOR,
+  ROLE_STUDENT
+} = require('../../shared/constants')
 
 // ===== 常量 =====
 const SESSION_TYPE_DIRECT = 1
@@ -36,11 +43,16 @@ const RECALL_WINDOW_SECONDS = 120
 const CONTENT_MAX_LENGTH = 2000
 const GROUP_TITLE_MAX = 60
 const GROUP_MIN_INVITE = 2
+const GROUP_STATUS_ENABLED = 1
+const GROUP_CREATE_MAX = 3
+const GROUP_CREATE_WINDOW_MS = 60 * 1000
+const PRESET_SAMPLE_SIZE = 5
 const RATE_LIMIT_MAX = 20
 const RATE_LIMIT_WINDOW_MS = 1000
 
 // 限频滑动窗口：userId -> 时间戳数组
 const rateBuckets = new Map()
+const groupCreateBuckets = new Map()
 
 // 本地时间格式化（YYYY-MM-DD HH:mm:ss，DATETIME 列写入用）
 function nowSql() {
@@ -77,6 +89,15 @@ function assertRateLimit(userId) {
   if (arr.length >= RATE_LIMIT_MAX) throw new ApiError('发送太快，请稍后再试', 400)
   arr.push(now)
   rateBuckets.set(userId, arr)
+}
+
+// 建群限频：滑动窗口内限制创建次数，避免误触或批量刷群
+function assertGroupCreateRateLimit(userId) {
+  const now = Date.now()
+  const arr = (groupCreateBuckets.get(userId) || []).filter((t) => now - t < GROUP_CREATE_WINDOW_MS)
+  if (arr.length >= GROUP_CREATE_MAX) throw new ApiError('创建群聊过于频繁，请稍后再试', 400)
+  arr.push(now)
+  groupCreateBuckets.set(userId, arr)
 }
 
 // ===== DTO =====
@@ -187,6 +208,181 @@ function ownerNameOf(user) {
   return (user && (user.real_name || user.realName || user.username)) || '用户'
 }
 
+// ===== 快捷建群范围 =====
+
+// 当前用户可用的课题组列表：超管全平台，组管绑定组，学生所在组；导师不需要课题组选择
+async function availableGroupsOf(me) {
+  let rows = []
+  if (me.role === ROLE_SUPER_ADMIN) {
+    rows = await groupRepository.listAllEnabled()
+  } else if (me.role === ROLE_GROUP_ADMIN) {
+    const group = await groupRepository.findByAdminUserId(me.id)
+    if (group) rows = [group]
+  } else if (me.role === ROLE_STUDENT) {
+    const ref = await userRepository.findActiveGroupOfUser(me.id)
+    if (ref) {
+      const group = await groupRepository.findById(ref.group_id)
+      if (group) rows = [group]
+    }
+  }
+  return (rows || []).filter((g) => Number(g.status) === GROUP_STATUS_ENABLED)
+}
+
+// 课题组选择：指定 groupId 时必须属于当前用户可用范围，否则拒绝；未指定取第一个
+function pickPresetGroup(groups, groupId) {
+  const id = Number(groupId)
+  if (id) {
+    const hit = (groups || []).find((g) => Number(g.id) === id)
+    if (!hit) throw new ApiError('无权使用该课题组创建群聊', 403)
+    return hit
+  }
+  return (groups || [])[0] || null
+}
+
+function toGroupOption(group) {
+  if (!group) return null
+  return { id: Number(group.id), name: group.name || '' }
+}
+
+// 当前角色 + 课题组下允许的快捷范围定义
+function buildPresetDefs(me, group) {
+  const defs = []
+  if (me.role === ROLE_SUPER_ADMIN) {
+    defs.push(
+      { key: 'global_all', label: '全体成员', scope: 'global_all', titleHint: '全体成员群' },
+      { key: 'global_mentor', label: '全体导师', scope: 'global_mentor', titleHint: '全体导师群' },
+      { key: 'global_student', label: '全体学生', scope: 'global_student', titleHint: '全体学生群' },
+      { key: 'global_group_admin', label: '全体组管', scope: 'global_group_admin', titleHint: '全体组管群' }
+    )
+  }
+  if (group && (me.role === ROLE_SUPER_ADMIN || me.role === ROLE_GROUP_ADMIN)) {
+    defs.push(
+      { key: 'group_all', label: '全组', scope: 'group_all', titleHint: `${group.name}全体群` },
+      { key: 'group_mentor', label: '组内导师', scope: 'group_mentor', titleHint: `${group.name}导师群` },
+      { key: 'group_student', label: '组内学生', scope: 'group_student', titleHint: `${group.name}学生群` }
+    )
+  }
+  if (group && me.role === ROLE_STUDENT) {
+    defs.push({ key: 'group_classmates', label: '本组同学', scope: 'group_classmates', titleHint: `${group.name}同学群` })
+  }
+  if (me.role === ROLE_MENTOR) {
+    defs.push({ key: 'mentor_students', label: '我的学生', scope: 'mentor_students', titleHint: `${ownerNameOf(me)}的学生群` })
+  }
+  return defs
+}
+
+function scopeFilters(scope, me, group) {
+  switch (scope) {
+    case 'global_all':
+      return {}
+    case 'global_mentor':
+      return { role: ROLE_MENTOR }
+    case 'global_student':
+      return { role: ROLE_STUDENT }
+    case 'global_group_admin':
+      return { role: ROLE_GROUP_ADMIN }
+    case 'group_all':
+      return { groupId: group.id }
+    case 'group_mentor':
+      return { groupId: group.id, role: ROLE_MENTOR }
+    case 'group_student':
+      return { groupId: group.id, role: ROLE_STUDENT }
+    case 'group_classmates':
+      return { groupId: group.id, role: ROLE_STUDENT }
+    case 'mentor_students':
+      return { mentorId: me.id, role: ROLE_STUDENT }
+    default:
+      return null
+  }
+}
+
+// 全组范围需要额外包含组管：组管绑定在 groups.admin_user_id，不在 users.group_id
+async function extraGroupAdmin(me, group, scope) {
+  if (scope !== 'group_all' || !group || !group.admin_user_id) return null
+  if (Number(group.admin_user_id) === Number(me.id)) return null
+  const admin = await userRepository.findById(Number(group.admin_user_id))
+  if (!admin || Number(admin.status) !== ACCOUNT_STATUS_ENABLED) return null
+  if (admin.group_id != null && Number(admin.group_id) === Number(group.id)) return null
+  return admin
+}
+
+// 预设范围预览：人数 + 前几位成员姓名
+async function previewScope(me, scope, group) {
+  const filters = scopeFilters(scope, me, group)
+  if (!filters) throw new ApiError('快捷建群范围不合法', 400)
+  filters.excludeUserId = me.id
+  const count = await userRepository.countEnabledForChatScope(filters)
+  const sample = await userRepository.listEnabledForChatScope({ ...filters, limit: PRESET_SAMPLE_SIZE })
+  const extra = await extraGroupAdmin(me, group, scope)
+  let total = count
+  const sampleNames = (sample || []).map(ownerNameOf)
+  if (extra) {
+    total += 1
+    if (sampleNames.length < PRESET_SAMPLE_SIZE) sampleNames.push(ownerNameOf(extra))
+  }
+  return { count: total, sampleNames }
+}
+
+// 创建群聊时解析完整成员列表（服务端权威，不使用前端传入成员 ID）
+async function resolveScopeMembers(me, scope, group) {
+  const filters = scopeFilters(scope, me, group)
+  if (!filters) throw new ApiError('快捷建群范围不合法', 400)
+  filters.excludeUserId = me.id
+  const members = await userRepository.listEnabledForChatScope(filters)
+  const extra = await extraGroupAdmin(me, group, scope)
+  if (extra && !members.some((u) => Number(u.id) === Number(extra.id))) members.push(extra)
+  return members
+}
+
+function normalizeGroupTitle(title, fallback) {
+  const raw = String(title == null ? '' : title).trim()
+  if (raw.length > GROUP_TITLE_MAX) throw new ApiError(`群名称不能超过 ${GROUP_TITLE_MAX} 字`, 400)
+  return raw || String(fallback || '').trim().slice(0, GROUP_TITLE_MAX)
+}
+
+// 快捷范围列表 + 可选课题组（供发起群聊弹窗展示）
+async function getGroupPresets(groupId) {
+  const me = await currentUser()
+  const groups = await availableGroupsOf(me)
+  const group = pickPresetGroup(groups, groupId)
+  const defs = buildPresetDefs(me, group)
+  const presets = await Promise.all(
+    defs.map(async (def) => {
+      const preview = await previewScope(me, def.scope, group)
+      return {
+        key: def.key,
+        label: def.label,
+        scope: def.scope,
+        titleHint: def.titleHint,
+        groupId: def.scope.startsWith('group_') && group ? Number(group.id) : null,
+        count: preview.count,
+        sampleNames: preview.sampleNames,
+        enabled: preview.count >= GROUP_MIN_INVITE,
+        disabledReason: preview.count >= GROUP_MIN_INVITE ? '' : '该范围不足 2 人，无法创建群聊'
+      }
+    })
+  )
+  return {
+    groups: groups.map(toGroupOption).filter(Boolean),
+    defaultGroupId: group ? Number(group.id) : null,
+    presets
+  }
+}
+
+// 基于快捷范围创建群聊：重新解析成员，不复用预览结果
+async function createGroupFromPreset(presetKey, title, groupId) {
+  const me = await currentUser()
+  const groups = await availableGroupsOf(me)
+  const group = pickPresetGroup(groups, groupId)
+  const def = buildPresetDefs(me, group).find((d) => d.key === presetKey)
+  if (!def) throw new ApiError('无权限使用该快捷建群范围', 403)
+  const members = await resolveScopeMembers(me, def.scope, group)
+  return persistGroup(me, title, members.map((u) => Number(u.id)), {
+    skipValidation: true,
+    fallbackTitle: def.titleHint
+  })
+}
+
 // ===== 会话 =====
 
 /**
@@ -233,25 +429,37 @@ async function openOrCreateSession(targetUserId) {
 async function createGroupSession(title, memberIds) {
   const me = await currentUser()
   if (!Array.isArray(memberIds)) throw new ApiError('请选择群聊成员', 400)
-  const requested = [...new Set(memberIds.map(Number).filter((id) => Number.isInteger(id) && id > 0 && id !== me.id))]
+  return persistGroup(me, title, memberIds, { fallbackTitle: `${ownerNameOf(me)}的群聊` })
+}
+
+/**
+ * 群聊落库：手动选择与快捷范围共用。
+ * @param {Object} me 当前用户
+ * @param {string} title 群名称（可空）
+ * @param {number[]} memberIds 其他成员 ID
+ * @param {{ skipValidation?: boolean, fallbackTitle?: string }} options
+ */
+async function persistGroup(me, title, memberIds, { skipValidation = false, fallbackTitle = '' } = {}) {
+  const requested = [...new Set((memberIds || []).map(Number).filter((id) => Number.isInteger(id) && id > 0 && id !== Number(me.id)))]
   if (requested.length < GROUP_MIN_INVITE) throw new ApiError('群聊至少选择 2 位成员', 400)
 
-  const users = await userRepository.findByIds(requested)
-  if (users.length !== requested.length) throw new ApiError('部分成员不存在，请刷新后重试', 404)
-  if (users.some((u) => u.status !== ACCOUNT_STATUS_ENABLED)) {
-    throw new ApiError('所选成员包含已禁用账号，请重新选择', 400)
+  if (!skipValidation) {
+    const users = await userRepository.findByIds(requested)
+    if (users.length !== requested.length) throw new ApiError('部分成员不存在，请刷新后重试', 404)
+    if (users.some((u) => Number(u.status) !== ACCOUNT_STATUS_ENABLED)) {
+      throw new ApiError('所选成员包含已禁用账号，请重新选择', 400)
+    }
   }
 
-  const rawTitle = String(title == null ? '' : title).trim()
-  if (rawTitle.length > GROUP_TITLE_MAX) throw new ApiError(`群名称不能超过 ${GROUP_TITLE_MAX} 字`, 400)
-  const groupTitle = rawTitle || `${ownerNameOf(me)}的群聊`
+  const groupTitle = normalizeGroupTitle(title, fallbackTitle || `${ownerNameOf(me)}的群聊`)
+  assertGroupCreateRateLimit(me.id)
 
   const sessionId = await runTransaction(async () => {
     const sid = await chatSessionRepository.createGroup({ title: groupTitle, ownerId: me.id })
     await chatSessionMemberRepository.createMany(sid, [me.id, ...requested])
     await createSystemMessage(
       sid,
-      `${ownerNameOf(me)} 创建了群聊「${groupTitle}」`,
+      `${ownerNameOf(me)} 创建了群聊「${groupTitle}」（${requested.length + 1}人）`,
       `sys-group-create-${sid}`
     )
     return sid
@@ -502,6 +710,8 @@ async function markUserDeleted(userId) {
 module.exports = {
   openOrCreateSession,
   createGroupSession,
+  getGroupPresets,
+  createGroupFromPreset,
   listSessions,
   getHistory,
   getIncrement,

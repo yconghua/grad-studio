@@ -222,8 +222,9 @@ onUnmounted(() => {
 .notice-list {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
   gap: 14px;
-  max-width: 1000px;
+  width: 100%;
   margin-bottom: 16px;
 }
 </style>

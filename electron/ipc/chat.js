@@ -41,6 +41,19 @@ function register(ipcMain) {
     return chatService.createGroupSession(title, memberIds)
   }))
 
+  // 快捷建群可用范围（按当前角色 / 课题组实时计算）
+  ipcMain.handle('chat:group-presets', handler(async (_evt, payload) => {
+    await requireLogin()
+    return chatService.getGroupPresets(payload && payload.groupId)
+  }))
+
+  // 按快捷范围创建群聊（成员由服务端解析，前端只传 presetKey）
+  ipcMain.handle('chat:create-group-preset', handler(async (_evt, payload) => {
+    await requireLogin()
+    const { presetKey, title, groupId } = payload || {}
+    return chatService.createGroupFromPreset(presetKey, title, groupId)
+  }))
+
   // 会话成员列表（群聊成员面板）
   ipcMain.handle('chat:list-members', handler(async (_evt, payload) => {
     await requireLogin()
