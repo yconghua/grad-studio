@@ -2,7 +2,7 @@
  * 会话成员仓库（Repository Layer）—— 对应 `chat_session_member` 表
  *
  * 说明：成员记录不硬删，用户删除时仅打标记（is_user_deleted=1）；
- * 双方用户都被删除时由 chatService 在事务内硬删成员记录。
+ * 所有成员都被删除时由 chatService 在事务内硬删成员记录。
  * 本表不参与 BaseRepository 的 is_deleted 软删约定，SQL 均自实现。
  */
 const BaseRepository = require('./BaseRepository')
@@ -46,6 +46,24 @@ class ChatSessionMemberRepository extends BaseRepository {
   }
 
   /**
+   * 批量创建成员记录（群聊创建时一次写入）
+   * @param {number} sessionId
+   * @param {number[]} userIds
+   * @returns {number}
+   */
+  async createMany(sessionId, userIds) {
+    const ids = (userIds || []).map(Number)
+    if (!ids.length) return 0
+    const values = ids.map(() => '(?, ?)').join(', ')
+    const params = []
+    for (const uid of ids) params.push(Number(sessionId), uid)
+    const sql =
+      `INSERT INTO \`chat_session_member\` (session_id, user_id) VALUES ${values}`
+    const [result] = await this._execute(sql, params, 'createMany')
+    return result.affectedRows
+  }
+
+  /**
    * 更新已读游标（单调递增：仅当新游标更大才写入，防旧窗口回退覆盖）
    * @param {number} sessionId
    * @param {number} userId
@@ -62,6 +80,50 @@ class ChatSessionMemberRepository extends BaseRepository {
       'updateLastRead'
     )
     return result.affectedRows
+  }
+
+  /**
+   * 会话有效成员列表（群聊成员面板 / 所有者移交使用）
+   * @param {number} sessionId
+   */
+  async listActiveMembers(sessionId) {
+    const sql =
+      'SELECT m.user_id, m.joined_at, u.username, u.real_name, u.role ' +
+      'FROM `chat_session_member` m LEFT JOIN `users` u ON u.id = m.user_id ' +
+      'WHERE m.session_id = ? AND m.member_status = 1 AND m.is_user_deleted = 0 ' +
+      'ORDER BY m.joined_at ASC, m.id ASC'
+    const [rows] = await this._execute(sql, [Number(sessionId)], 'listActiveMembers')
+    return rows
+  }
+
+  /**
+   * 会话有效成员数（判断群聊是否已无人）
+   * @param {number} sessionId
+   */
+  async countActiveMembers(sessionId) {
+    const sql =
+      'SELECT COUNT(*) AS total FROM `chat_session_member` ' +
+      'WHERE session_id = ? AND member_status = 1 AND is_user_deleted = 0'
+    const [rows] = await this._execute(sql, [Number(sessionId)], 'countActiveMembers')
+    return Number(rows[0] && rows[0].total) || 0
+  }
+
+  /**
+   * 最早加入的有效成员（群主移交用；可排除被删除的原群主）
+   * @param {number} sessionId
+   * @param {number} excludeUserId
+   */
+  async findEarliestActiveMember(sessionId, excludeUserId) {
+    const sql =
+      'SELECT user_id FROM `chat_session_member` ' +
+      'WHERE session_id = ? AND user_id != ? AND member_status = 1 AND is_user_deleted = 0 ' +
+      'ORDER BY joined_at ASC, id ASC LIMIT 1'
+    const [rows] = await this._execute(
+      sql,
+      [Number(sessionId), Number(excludeUserId)],
+      'findEarliestActiveMember'
+    )
+    return rows[0] || null
   }
 
   /**
@@ -87,7 +149,7 @@ class ChatSessionMemberRepository extends BaseRepository {
   }
 
   /**
-   * 会话中已标记删除的成员数（双方都删判定：达到 2 即硬删会话）
+   * 会话中已标记删除的成员数（历史兼容字段，群聊硬删改按有效成员数判定）
    * @param {number} sessionId
    */
   async countDeletedMembers(sessionId) {

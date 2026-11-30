@@ -16,7 +16,22 @@
       <template v-if="activeSession">
         <div class="chat-head">
           <span class="peer-name">{{ peerName }}</span>
-          <span v-if="activeSession.peerDeleted" class="peer-deleted-tip">对方已删除，无法继续聊天</span>
+          <span v-if="isGroupSession" class="group-meta">群聊 · {{ activeSession.memberCount || 0 }}人</span>
+          <span v-if="isGroupSession && activeSession.mutedAll" class="mute-tip">
+            {{ isOwner ? '已开启全员禁言' : '群主已开启全员禁言' }}
+          </span>
+          <span v-if="!isGroupSession && activeSession.peerDeleted" class="peer-deleted-tip">对方已删除，无法继续聊天</span>
+          <div class="chat-head-actions">
+            <button v-if="isGroupSession" type="button" class="btn btn-sm" @click="membersOpen = true">成员</button>
+            <button
+              v-if="isGroupSession && isOwner"
+              type="button"
+              class="btn btn-sm mute-btn"
+              :class="{ 'is-muted': activeSession.mutedAll }"
+              :disabled="muteBusy"
+              @click="toggleMuteAll"
+            >{{ activeSession.mutedAll ? '解除禁言' : '全员禁言' }}</button>
+          </div>
         </div>
         <ChatMessageList
           ref="msgListRef"
@@ -24,10 +39,15 @@
           :my-user-id="myUserId"
           :has-more="hasMore"
           :loading-more="loadingMore"
+          :sender-names="senderNames"
           @load-more="loadMore"
           @recall="recall"
         />
-        <ChatInputBox :disabled="activeSession.peerDeleted" @send="send" />
+        <ChatInputBox
+          :disabled="!canSend"
+          :disabled-reason="disabledReason"
+          @send="send"
+        />
       </template>
       <div v-else class="chat-empty">
         <p class="chat-empty-text">选择左侧会话开始聊天，或发起新会话</p>
@@ -36,6 +56,10 @@
     </section>
 
     <ChatStartDialog :visible="showStart" @close="showStart = false" @select="onSessionCreated" />
+    <ChatGroupMembersDialog
+      v-model:visible="membersOpen"
+      :session="activeSession"
+    />
   </div>
 </template>
 
@@ -45,13 +69,16 @@ import ChatSessionList from '../../components/chat/ChatSessionList.vue'
 import ChatMessageList from '../../components/chat/ChatMessageList.vue'
 import ChatInputBox from '../../components/chat/ChatInputBox.vue'
 import ChatStartDialog from '../../components/chat/ChatStartDialog.vue'
+import ChatGroupMembersDialog from '../../components/chat/ChatGroupMembersDialog.vue'
 import {
   listChatSessions,
   getChatHistory,
   getChatIncrement,
+  getChatMembers,
   sendChatMessage,
   markChatRead,
   recallChatMessage,
+  setChatMutedAll,
   onChatEvent
 } from '../../api/chat'
 import { useSession } from '../../composables/useSession'
@@ -77,12 +104,76 @@ const hasMore = ref(false)
 const loadingMore = ref(false)
 const msgListRef = ref(null)
 
+// 群聊消息展示发送人姓名：打开会话时一次性拉取成员，按 userId 建映射
+const senderNames = ref({})
+
+async function loadGroupSenderNames(sessionId) {
+  try {
+    const res = await getChatMembers(sessionId)
+    if (activeSessionId.value !== sessionId) return
+    if (res && res.success) {
+      const map = {}
+      for (const m of res.data || []) {
+        map[Number(m.userId)] = m.realName || m.username || ''
+      }
+      senderNames.value = map
+    }
+  } catch (e) {
+    if (activeSessionId.value === sessionId) senderNames.value = {}
+  }
+}
+
 const activeSession = computed(() => sessions.value.find((s) => s.id === activeSessionId.value) || null)
+const isGroupSession = computed(() => !!(activeSession.value && Number(activeSession.value.sessionType) === 2))
+const isOwner = computed(
+  () => !!(isGroupSession.value && activeSession.value && Number(activeSession.value.ownerId) === myUserId)
+)
 const peerName = computed(() => {
   if (!activeSession.value) return ''
+  if (isGroupSession.value) return activeSession.value.title || '群聊'
   if (activeSession.value.peerDeleted) return '已删除用户'
   return activeSession.value.peerRealName || activeSession.value.peerUsername || '用户 #' + activeSession.value.peerId
 })
+
+// 发送权限：私聊看对方是否已删除；群聊看全员禁言（群主不受限）
+const canSend = computed(() => {
+  if (!activeSession.value) return false
+  if (isGroupSession.value) {
+    return !activeSession.value.mutedAll || isOwner.value
+  }
+  return !activeSession.value.peerDeleted
+})
+const disabledReason = computed(() => {
+  if (!activeSession.value) return ''
+  if (isGroupSession.value && activeSession.value.mutedAll && !isOwner.value) {
+    return '群主已开启全员禁言，暂时无法发言'
+  }
+  if (!isGroupSession.value && activeSession.value.peerDeleted) return '对方已删除，无法继续聊天'
+  return ''
+})
+
+// ===== 群管理 =====
+const membersOpen = ref(false)
+const muteBusy = ref(false)
+
+async function toggleMuteAll() {
+  if (!activeSession.value || muteBusy.value) return
+  muteBusy.value = true
+  try {
+    const next = !activeSession.value.mutedAll
+    const res = await setChatMutedAll(activeSession.value.id, next)
+    if (res && res.success) {
+      await loadSessions()
+      await refreshAfterPush()
+    } else {
+      dialogAlert((res && res.message) || '操作失败')
+    }
+  } catch (e) {
+    dialogAlert('操作失败，请重试')
+  } finally {
+    muteBusy.value = false
+  }
+}
 
 // ===== 会话列表 =====
 async function loadSessions() {
@@ -110,16 +201,21 @@ function lastServerId() {
 
 // 打开会话：拉最近 50 条历史，滚动到底并上报已读
 async function openSession(s) {
-  activeSessionId.value = s.id
+  const sid = s.id
+  activeSessionId.value = sid
   messages.value = []
   hasMore.value = false
-  const res = await getChatHistory(s.id, 0, HISTORY_LIMIT)
+  senderNames.value = {}
+  if (Number(s.sessionType) === 2) await loadGroupSenderNames(sid)
+  if (activeSessionId.value !== sid) return
+  const res = await getChatHistory(sid, 0, HISTORY_LIMIT)
+  if (activeSessionId.value !== sid) return
   if (res && res.success) {
     const list = res.data || []
     messages.value = list
     hasMore.value = list.length >= HISTORY_LIMIT
   }
-  await markReadUpTo(s.id, lastServerId())
+  await markReadUpTo(sid, lastServerId())
   // 本地立即清零当前会话未读（服务端 markRead 已生效，列表下次拉取同步）
   if (activeSession.value) activeSession.value.unreadCount = 0
   setTimeout(() => msgListRef.value && msgListRef.value.scrollToBottom(true), 0)
@@ -168,7 +264,7 @@ function nowText() {
 // 发送：乐观插入「发送中」，成功后替换为服务端消息；失败标红可重试（重试复用客户端消息 ID）
 async function send(text) {
   const sessionId = activeSessionId.value
-  if (!sessionId) return
+  if (!sessionId || !canSend.value) return
   const clientMessageId = uuid()
   messages.value.push({
     localKey: clientMessageId,
@@ -335,6 +431,35 @@ onUnmounted(() => {
   font-size: 15px;
   font-weight: 600;
   color: var(--text);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.group-meta {
+  font-size: 12px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.mute-tip {
+  font-size: 12px;
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-radius: var(--radius-sm);
+  padding: 2px 8px;
+  flex-shrink: 0;
+}
+.chat-head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.mute-btn.is-muted {
+  color: var(--warning);
+  border-color: color-mix(in srgb, var(--warning) 35%, var(--border));
+  background: var(--warning-soft);
 }
 .peer-deleted-tip {
   font-size: 12px;

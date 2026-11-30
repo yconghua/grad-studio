@@ -14,7 +14,7 @@ const groupRepository = require('../db/repositories/groupRepository')
 const authService = require('./authService')
 const ApiError = require('./apiError')
 const passwordService = require('./passwordService')
-// 聊天数据清理：删除用户时标记会话/消息，双方都删的会话整体硬删
+// 聊天数据清理：删除用户时标记会话/消息，移交群主，无有效成员的会话整体硬删
 const chatService = require('./chatService')
 // 通知数据清理：删除用户时硬删其全部通知
 const notificationService = require('./notificationService')
@@ -508,7 +508,7 @@ async function resetPassword(id) {
  *   - 导师：无条件清空名下所有学生的导师绑定（全平台，含跨组脏数据）后再删；
  *   - 课题组管理员仍绑定课题组时禁止删除（需先更换管理员）。
  * 删除与数据清理在同一事务：
- *   - 聊天：标记成员与消息、硬删双方都删的会话；
+ *   - 聊天：标记成员与消息、移交群主、硬删无有效成员的会话；
  *   - 通知：硬删该用户全部通知，并按业务硬删其创建的任务/周报的关联通知；
  *   - 笔记：物理删除该用户全部笔记（含回收站）；
  *   - 任务：物理删除其创建的任务（含子表），清其参与/操作/提醒记录；
@@ -533,7 +533,7 @@ async function deleteUser(id) {
 
   let removedStudentCount = 0
   await runTransaction(async () => {
-    // 聊天数据清理：标记成员与消息；双方都删的会话（会话表+成员+消息）整体硬删
+    // 聊天数据清理：标记成员与消息；原群主被删除时移交群主；无有效成员的会话整体硬删
     await chatService.markUserDeleted(idNum)
     // 通知数据清理：硬删该用户全部通知
     await notificationService.purgeByUserDelete(idNum)

@@ -1,13 +1,15 @@
--- 消息表：会话内每条消息（纯文本）
+-- 消息表：会话内每条消息（纯文本 / 系统提示）
 -- 幂等：重复执行无副作用。
 -- 说明：消息一旦写入永不删除（撤回置 status=2 并清空内容）；用户删除时标记 sender_deleted_mark；
---   双方用户都被删除时由应用层在同一事务内硬删会话、成员、消息。
+--   所有成员都被删除时由应用层在同一事务内硬删会话、成员、消息。
+--   message_type=2 为系统消息（sender_id=0，居中展示，不可撤回）。
 CREATE TABLE IF NOT EXISTS `chat_message` (
   `id`                  BIGINT        NOT NULL AUTO_INCREMENT COMMENT '消息ID',
   `session_id`          BIGINT        NOT NULL COMMENT '会话ID',
-  `sender_id`           BIGINT        NOT NULL COMMENT '发送人用户ID（用户删除后保留原值，不做外键级联）',
+  `sender_id`           BIGINT        NOT NULL COMMENT '发送人用户ID（系统消息为0）',
   `client_message_id`   VARCHAR(64)   NOT NULL COMMENT '客户端消息ID（前端生成，幂等防重）',
   `content`             VARCHAR(2000) NOT NULL COMMENT '消息内容（纯文本）',
+  `message_type`        TINYINT       NOT NULL DEFAULT 1 COMMENT '消息类型：1用户消息，2系统提示',
   `status`              TINYINT       NOT NULL DEFAULT 1 COMMENT '状态：1正常，2已撤回',
   `created_at`          DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `recalled_at`         DATETIME      DEFAULT NULL COMMENT '撤回时间',

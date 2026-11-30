@@ -10,7 +10,10 @@
         <div v-else-if="errorMsg" class="empty">{{ errorMsg }}</div>
         <div v-else-if="note" class="detail">
           <div class="detail-head">
-            <h3 class="detail-title">{{ note.title || '无标题笔记' }}</h3>
+            <h3 class="detail-title">
+              <PushpinFilled v-if="note.is_pinned" class="title-pin" title="已置顶" />
+              {{ note.title || '无标题笔记' }}
+            </h3>
             <span class="cat-badge">{{ categoryLabel(note.category) }}</span>
           </div>
           <div class="detail-meta">
@@ -24,6 +27,16 @@
         </div>
       </div>
       <div v-if="note && !note.is_deleted" class="modal-foot">
+        <button
+          type="button"
+          class="btn btn-sm pin-btn"
+          :class="{ 'is-pinned': note.is_pinned }"
+          :disabled="pinBusy"
+          @click="onTogglePin"
+        >
+          <PushpinFilled />
+          {{ note.is_pinned ? '取消置顶' : '置顶' }}
+        </button>
         <span class="foot-spacer"></span>
         <button type="button" class="btn btn-sm" :disabled="exporting" @click="onExport">
           {{ exporting ? '导出中…' : '导出 Word' }}
@@ -37,7 +50,8 @@
 
 <script setup>
 import { ref, watch } from 'vue'
-import { getNote, deleteNote, exportNote } from '../../api/note'
+import { PushpinFilled } from '@ant-design/icons-vue'
+import { getNote, deleteNote, exportNote, setNotePin } from '../../api/note'
 import { NOTE_CATEGORIES } from '../../config/constants'
 import { dialogAlert, dialogConfirm } from '../../composables/useDialog'
 import MarkdownPreview from '../common/MarkdownPreview.vue'
@@ -52,6 +66,7 @@ const note = ref(null)
 const loading = ref(false)
 const errorMsg = ref('')
 const exporting = ref(false)
+const pinBusy = ref(false)
 
 function categoryLabel(value) {
   const item = NOTE_CATEGORIES.find((c) => c.value === value)
@@ -82,6 +97,24 @@ watch([() => props.open, () => props.noteId], () => { if (props.open) init() })
 
 function close() {
   emit('update:open', false)
+}
+
+async function onTogglePin() {
+  if (!note.value || pinBusy.value) return
+  const next = !note.value.is_pinned
+  pinBusy.value = true
+  try {
+    const res = await setNotePin(note.value.id, next)
+    if (!res || !res.success) {
+      dialogAlert((res && res.message) || '置顶操作失败，请重试')
+      return
+    }
+    if (res.data) note.value = res.data
+    else note.value.is_pinned = next ? 1 : 0
+    emit('saved', { action: 'pin' })
+  } finally {
+    pinBusy.value = false
+  }
 }
 
 async function onExport() {
@@ -136,6 +169,20 @@ async function onDelete() {
   font-weight: 600;
   color: var(--text);
   word-break: break-word;
+}
+.title-pin {
+  color: var(--warning);
+  font-size: 15px;
+  margin-right: 3px;
+}
+.pin-btn.is-pinned {
+  border-color: color-mix(in srgb, var(--warning) 36%, var(--border-strong));
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.pin-btn.is-pinned:hover {
+  background: color-mix(in srgb, var(--warning) 16%, var(--bg-card));
+  border-color: var(--warning);
 }
 .cat-badge {
   flex: 0 0 auto;

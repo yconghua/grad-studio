@@ -1,6 +1,11 @@
 <template>
-  <div class="msg-row" :class="{ mine, failed: message.status === -1, pending: message.status === 0 }">
+  <div v-if="isSystem" class="msg-system">
+    <span>{{ message.content }}</span>
+    <span class="msg-system-time">{{ timeText(message.createdAt) }}</span>
+  </div>
+  <div v-else class="msg-row" :class="{ mine, failed: message.status === -1, pending: message.status === 0 }">
     <div class="msg-bubble">
+      <div v-if="!mine && senderName" class="msg-sender-name">{{ senderName }}</div>
       <div v-if="message.status === 2" class="msg-recalled">消息已撤回</div>
       <div v-else class="msg-content">{{ message.content }}</div>
       <div class="msg-meta">
@@ -33,11 +38,14 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 // 撤回后服务端清空内容置 status=2，统一显示「消息已撤回」占位
 const props = defineProps({
   message: { type: Object, required: true },
-  mine: { type: Boolean, default: false }
+  mine: { type: Boolean, default: false },
+  senderName: { type: String, default: '' }
 })
 defineEmits(['recall', 'retry'])
 
 const RECALL_WINDOW_SECONDS = 120
+
+const isSystem = computed(() => Number(props.message.messageType) === 2)
 
 // 每秒刷新当前时间：撤回按钮在窗口内可见，超时自动消失
 const now = ref(Date.now())
@@ -131,5 +139,24 @@ function timeText(ts) {
   display: flex;
   gap: 4px;
   flex-shrink: 0;
+}
+.msg-sender-name {
+  margin-bottom: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.msg-system {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 6px 0 14px;
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: center;
+}
+.msg-system-time {
+  color: var(--text-disabled);
+  font-size: 11px;
 }
 </style>

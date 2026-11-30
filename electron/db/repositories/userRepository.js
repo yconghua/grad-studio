@@ -95,6 +95,22 @@ class UserRepository extends BaseRepository {
   }
 
   /**
+   * 按主键批量查询（群聊创建时校验成员是否存在 / 是否启用）
+   * @param {number[]} ids
+   * @returns {Object[]}
+   */
+  async findByIds(ids) {
+    const list = (ids || []).map(Number).filter((id) => Number.isInteger(id) && id > 0)
+    if (!list.length) return []
+    const marks = list.map(() => '?').join(', ')
+    const sql =
+      `SELECT ${cols(SAFE_COLUMNS, 'u')}, g.name AS group_name FROM \`users\` u ` +
+      `LEFT JOIN \`groups\` g ON g.id = u.\`group_id\` WHERE u.id IN (${marks})`
+    const [rows] = await this._execute(sql, list, 'findByIds')
+    return rows
+  }
+
+  /**
    * 按用户名查询（登录 / 改密 / 查重共用；username 列排序规则 utf8mb4_bin，区分大小写）
    * @param {string} username
    * @returns {Object|null} 含安全列 + password_hash（仅供服务层比对，不向上透传）

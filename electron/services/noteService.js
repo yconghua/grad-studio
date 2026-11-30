@@ -18,6 +18,7 @@ const { ROLE_STUDENT, NOTE_CATEGORIES } = require('../../shared/constants')
 
 const TITLE_MAX = 120
 const CONTENT_MAX = 100000
+const PINNED_MAX = 5
 
 // 当前登录用户（401 兜底）
 async function currentUser() {
@@ -120,13 +121,30 @@ async function updateNote(id, data = {}) {
   return noteRepository.findOwnById(id, me.id)
 }
 
-// 软删除：进入回收站
+// 软删除：进入回收站（同时清除置顶，恢复后保持普通排序）
 async function deleteNote(id) {
   const me = await currentUser()
   await assertStudentInGroup(me)
   const affected = await noteRepository.softDelete(Number(id), me.id)
   if (affected === 0) throw new ApiError('笔记不存在或已在回收站', 404)
   return { ok: true }
+}
+
+// 置顶 / 取消置顶：仅本人正常笔记；置顶最多 5 篇（服务端强制校验）
+async function setPin(id, pinned) {
+  const me = await currentUser()
+  await assertStudentInGroup(me)
+  if (typeof pinned !== 'boolean') throw new ApiError('置顶参数不合法', 400)
+  const note = await noteRepository.findOwnById(id, me.id)
+  assertOwn(note, me)
+  if (note.is_deleted) throw new ApiError('回收站笔记不能置顶', 400)
+  if (pinned && !Number(note.is_pinned)) {
+    const pinnedCount = await noteRepository.countPinned(me.id)
+    if (pinnedCount >= PINNED_MAX) throw new ApiError(`最多置顶 ${PINNED_MAX} 篇笔记`, 400)
+  }
+  const affected = await noteRepository.setPinned(id, me.id, pinned)
+  if (affected === 0) throw new ApiError('笔记不存在或已删除', 404)
+  return noteRepository.findOwnById(id, me.id)
 }
 
 // 恢复：从回收站恢复
@@ -156,4 +174,4 @@ async function exportNote(id) {
   return note
 }
 
-module.exports = { listNotes, getNote, createNote, updateNote, deleteNote, restoreNote, purgeNote, exportNote, TITLE_MAX, CONTENT_MAX }
+module.exports = { listNotes, getNote, createNote, updateNote, deleteNote, setPin, restoreNote, purgeNote, exportNote, TITLE_MAX, CONTENT_MAX, PINNED_MAX }

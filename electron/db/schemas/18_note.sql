@@ -13,10 +13,13 @@ CREATE TABLE IF NOT EXISTS `note` (
   `category`   VARCHAR(20)  NOT NULL DEFAULT 'other' COMMENT '类别枚举：experiment/literature/meeting/idea/failure/weekly/project/other',
   `content`    LONGTEXT     NOT NULL COMMENT '内容（Markdown，最长100000字，允许空）',
   `version`    INT          NOT NULL DEFAULT 0 COMMENT '乐观锁版本号（写操作必须带版本条件）',
+  `is_pinned`  TINYINT      NOT NULL DEFAULT 0 COMMENT '置顶标记：0否，1是（每人最多置顶5篇）',
+  `pinned_at`  DATETIME     DEFAULT NULL COMMENT '置顶时间（取消置顶清零）',
   `is_deleted` TINYINT      NOT NULL DEFAULT 0 COMMENT '软删除标记：0正常，1回收站',
   `deleted_at` DATETIME     DEFAULT NULL COMMENT '进入回收站时间（软删写入，恢复清零）',
   `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间（服务端生成）',
   `change_ts`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '行变更时间戳（全局刷新指纹检测用）',
   PRIMARY KEY (`id`),
-  KEY `idx_user_deleted_updated` (`user_id`, `is_deleted`, `change_ts`)
+  KEY `idx_user_deleted_updated` (`user_id`, `is_deleted`, `change_ts`),
+  KEY `idx_user_pinned` (`user_id`, `is_deleted`, `is_pinned`, `pinned_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='学生私人笔记';

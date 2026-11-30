@@ -1,16 +1,19 @@
 /**
- * 一对一聊天服务（Service Layer）—— 会话 / 消息 / 已读 / 撤回 / 限频 / 用户删除联动
+ * 聊天服务（Service Layer）—— 私聊 / 群聊 / 消息 / 已读 / 撤回 / 全员禁言 / 用户删除联动
  *
- * 权限模型（与公告一致）：唯一可信来源为主进程会话 authService.getCurrentUser，
- * 不信任前端传入的 userId / role；渲染层只传业务参数，身份一律由服务端会话取。
- * 聊天为全平台功能：四类角色与未入组用户权限完全一致，无角色差异、无组限制。
+ * 权限模型（唯一可信来源：主进程会话 authService.getCurrentUser）：
+ *   - 聊天为全平台功能，四类角色与未入组用户权限一致，无课题组限制；
+ *   - 群聊仅群主可开启 / 解除全员禁言；禁言开启后群主仍可发言；
+ *   - 身份与所有者一律由服务端会话 / 会话表判定，不信任前端传入的 userId / ownerId。
  *
- * 可靠接收：消息一旦写入数据库即不丢失；发送方本地乐观插入 + 客户端消息 ID 幂等；
- * 接收方靠 ChatPoller 实时推送 + 渲染层增量拉取兜底；已读游标（last_read_message_id）
- * 单调递增，忽略旧窗口回退上报。
+ * 会话模型：
+ *   - session_type=1 私聊：user_low / user_high 记录用户对，唯一索引保证只存在一个会话；
+ *   - session_type=2 群聊：user_low / user_high 为 NULL，成员记录在 chat_session_member。
  *
- * 事务约定：runTransaction 由 AsyncLocalStorage 实现，嵌套调用会另开独立事务，
- * 破坏外层原子性——本服务内所有 runTransaction 均用于独立操作；
+ * 可靠接收：消息写入数据库即不丢失；发送方本地乐观插入 + clientMessageId 幂等；
+ * 接收方靠 ChatPoller 实时推送 + 渲染层增量拉取兜底；已读游标单调递增。
+ *
+ * 事务约定：runTransaction 由 AsyncLocalStorage 实现，嵌套调用会另开独立事务；
  * markUserDeleted 不做事务，须由 userService 的删除事务包裹调用。
  */
 const userRepository = require('../db/repositories/userRepository')
@@ -23,14 +26,20 @@ const { runTransaction } = require('../db/connection')
 const { ACCOUNT_STATUS_ENABLED } = require('../../shared/constants')
 
 // ===== 常量 =====
+const SESSION_TYPE_DIRECT = 1
+const SESSION_TYPE_GROUP = 2
+const MSG_TYPE_USER = 1
+const MSG_TYPE_SYSTEM = 2
 const MSG_STATUS_NORMAL = 1
 const MSG_STATUS_RECALLED = 2
-const RECALL_WINDOW_SECONDS = 120 // 2 分钟撤回窗口（以数据库时钟判定）
-const CONTENT_MAX_LENGTH = 2000 // 消息内容上限（字符）
-const RATE_LIMIT_MAX = 20 // 1 秒内最多发送条数
+const RECALL_WINDOW_SECONDS = 120
+const CONTENT_MAX_LENGTH = 2000
+const GROUP_TITLE_MAX = 60
+const GROUP_MIN_INVITE = 2
+const RATE_LIMIT_MAX = 20
 const RATE_LIMIT_WINDOW_MS = 1000
 
-// 限频滑动窗口：userId -> 时间戳数组（进程内内存；主进程即本机服务端）
+// 限频滑动窗口：userId -> 时间戳数组
 const rateBuckets = new Map()
 
 // 本地时间格式化（YYYY-MM-DD HH:mm:ss，DATETIME 列写入用）
@@ -72,7 +81,6 @@ function assertRateLimit(userId) {
 
 // ===== DTO =====
 
-// 消息行转 DTO
 function toMessageDto(row) {
   if (!row) return null
   return {
@@ -80,6 +88,7 @@ function toMessageDto(row) {
     sessionId: row.session_id,
     senderId: row.sender_id,
     content: row.content,
+    messageType: Number(row.message_type) || MSG_TYPE_USER,
     status: row.status,
     createdAt: row.created_at,
     recalledAt: row.recalled_at || null,
@@ -87,11 +96,17 @@ function toMessageDto(row) {
   }
 }
 
-// 会话行转 DTO（listByUser 查询结果：含对方信息与未读）
+// 会话行转 DTO（listByUser 查询结果：私聊含对方信息，群聊含标题 / 群主 / 成员数）
 function toSessionDto(row) {
   if (!row) return null
+  const isGroup = Number(row.session_type) === SESSION_TYPE_GROUP
   return {
     id: row.id,
+    sessionType: isGroup ? SESSION_TYPE_GROUP : SESSION_TYPE_DIRECT,
+    title: row.title || '',
+    ownerId: row.owner_id == null ? null : Number(row.owner_id),
+    mutedAll: Number(row.muted_all) === 1,
+    memberCount: row.member_count == null ? (isGroup ? 0 : 2) : Number(row.member_count),
     peerId: row.peer_id == null ? null : Number(row.peer_id),
     peerUsername: row.peer_username || '',
     peerRealName: row.peer_real_name || '',
@@ -103,10 +118,14 @@ function toSessionDto(row) {
   }
 }
 
-// 新建会话返回的 DTO（对方信息来自 users 表实时数据）
 function toNewSessionDto(session, peer) {
   return {
     id: session.id,
+    sessionType: SESSION_TYPE_DIRECT,
+    title: '',
+    ownerId: null,
+    mutedAll: false,
+    memberCount: 2,
     peerId: peer.id,
     peerUsername: peer.username,
     peerRealName: peer.real_name || '',
@@ -118,21 +137,60 @@ function toNewSessionDto(session, peer) {
   }
 }
 
-// 会话访问校验：会话存在 + 我是成员（成员状态正常），返回我的成员记录与对方成员记录
+function toNewGroupDto(session, memberCount) {
+  return {
+    id: session.id,
+    sessionType: SESSION_TYPE_GROUP,
+    title: session.title || '',
+    ownerId: session.owner_id == null ? null : Number(session.owner_id),
+    mutedAll: Number(session.muted_all) === 1,
+    memberCount,
+    peerId: null,
+    peerUsername: '',
+    peerRealName: '',
+    peerDeleted: false,
+    lastMessageId: session.last_message_id == null ? null : Number(session.last_message_id),
+    lastMessageTime: session.last_message_time || null,
+    myLastReadId: null,
+    unreadCount: 0
+  }
+}
+
+// 会话访问校验：会话存在 + 我是有效成员
 async function assertSessionAccess(me, sessionId) {
-  const session = await chatSessionRepository.findById(sessionId)
+  const sid = Number(sessionId)
+  if (!Number.isInteger(sid) || sid <= 0) throw new ApiError('会话不存在', 404)
+  const session = await chatSessionRepository.findById(sid)
   if (!session) throw new ApiError('会话不存在', 404)
-  const myMember = await chatSessionMemberRepository.findBySessionAndUser(sessionId, me.id)
+  const myMember = await chatSessionMemberRepository.findBySessionAndUser(sid, me.id)
   if (!myMember) throw new ApiError('无权限：你不是该会话的成员', 403)
   if (Number(myMember.member_status) !== 1) throw new ApiError('无权限：会话不可用', 403)
-  const peerMember = await chatSessionMemberRepository.getPeerMember(sessionId, me.id)
-  return { session, myMember, peerMember }
+  if (Number(myMember.is_user_deleted) === 1) throw new ApiError('无权限：会话不可用', 403)
+  return { session, myMember }
+}
+
+// 创建系统消息（群创建 / 全员禁言提示），返回消息行
+async function createSystemMessage(sessionId, content, clientMessageId) {
+  const mid = await chatMessageRepository.create({
+    sessionId,
+    senderId: 0,
+    clientMessageId,
+    content,
+    status: MSG_STATUS_NORMAL,
+    messageType: MSG_TYPE_SYSTEM
+  })
+  await chatSessionRepository.updateLastMessage(sessionId, mid, nowSql())
+  return chatMessageRepository.findById(mid)
+}
+
+function ownerNameOf(user) {
+  return (user && (user.real_name || user.realName || user.username)) || '用户'
 }
 
 // ===== 会话 =====
 
 /**
- * 发起或打开会话：目标用户必须存在且启用、不能和自己聊；
+ * 发起或打开私聊会话：目标用户必须存在且启用、不能和自己聊；
  * A 找 B 与 B 找 A 是同一个会话（user_low/user_high 复合唯一键兜底并发）。
  */
 async function openOrCreateSession(targetUserId) {
@@ -152,8 +210,7 @@ async function openOrCreateSession(targetUserId) {
   try {
     const sessionId = await runTransaction(async () => {
       const sid = await chatSessionRepository.create({ userLow: low, userHigh: high })
-      await chatSessionMemberRepository.create({ sessionId: sid, userId: me.id })
-      await chatSessionMemberRepository.create({ sessionId: sid, userId: target })
+      await chatSessionMemberRepository.createMany(sid, [me.id, target])
       return sid
     })
     session = await chatSessionRepository.findById(sessionId)
@@ -170,7 +227,43 @@ async function openOrCreateSession(targetUserId) {
 }
 
 /**
- * 我的会话列表：按最后消息时间倒序，含对方信息、删除标记与每会话未读数
+ * 创建群聊：至少选择 2 位其他启用用户（群聊总人数 >= 3），全平台不限课题组。
+ * 群名称可空，空时按「创建人姓名 + 的群聊」生成。
+ */
+async function createGroupSession(title, memberIds) {
+  const me = await currentUser()
+  if (!Array.isArray(memberIds)) throw new ApiError('请选择群聊成员', 400)
+  const requested = [...new Set(memberIds.map(Number).filter((id) => Number.isInteger(id) && id > 0 && id !== me.id))]
+  if (requested.length < GROUP_MIN_INVITE) throw new ApiError('群聊至少选择 2 位成员', 400)
+
+  const users = await userRepository.findByIds(requested)
+  if (users.length !== requested.length) throw new ApiError('部分成员不存在，请刷新后重试', 404)
+  if (users.some((u) => u.status !== ACCOUNT_STATUS_ENABLED)) {
+    throw new ApiError('所选成员包含已禁用账号，请重新选择', 400)
+  }
+
+  const rawTitle = String(title == null ? '' : title).trim()
+  if (rawTitle.length > GROUP_TITLE_MAX) throw new ApiError(`群名称不能超过 ${GROUP_TITLE_MAX} 字`, 400)
+  const groupTitle = rawTitle || `${ownerNameOf(me)}的群聊`
+
+  const sessionId = await runTransaction(async () => {
+    const sid = await chatSessionRepository.createGroup({ title: groupTitle, ownerId: me.id })
+    await chatSessionMemberRepository.createMany(sid, [me.id, ...requested])
+    await createSystemMessage(
+      sid,
+      `${ownerNameOf(me)} 创建了群聊「${groupTitle}」`,
+      `sys-group-create-${sid}`
+    )
+    return sid
+  })
+
+  const session = await chatSessionRepository.findById(sessionId)
+  if (!session) throw new ApiError('群聊创建失败，请稍后重试', 500)
+  return toNewGroupDto(session, requested.length + 1)
+}
+
+/**
+ * 我的会话列表：按最后消息时间倒序，私聊含对方信息，群聊含标题 / 群主 / 成员数。
  */
 async function listSessions() {
   const me = await currentUser()
@@ -200,12 +293,29 @@ async function getIncrement(sessionId, afterId, limit) {
   return (rows || []).map(toMessageDto)
 }
 
+/**
+ * 群聊成员列表（成员面板使用）：含群主标识；私聊也返回双方。
+ */
+async function listMembers(sessionId) {
+  const me = await currentUser()
+  const { session } = await assertSessionAccess(me, Number(sessionId))
+  const rows = await chatSessionMemberRepository.listActiveMembers(Number(sessionId))
+  return (rows || []).map((r) => ({
+    userId: Number(r.user_id),
+    username: r.username || '',
+    realName: r.real_name || '',
+    role: r.role || '',
+    joinedAt: r.joined_at || null,
+    isOwner: Number(session.owner_id) === Number(r.user_id)
+  }))
+}
+
 // ===== 消息 =====
 
 /**
  * 发送消息：
- *   1. 校验会话成员与对方未删除；2. 限频；3. 客户端消息 ID 幂等查重；
- *   4. 写消息 + 更新会话最后消息，同一事务。
+ *   1. 校验会话成员；私聊校验对方未删除；群聊校验全员禁言（群主除外）；
+ *   2. 限频；3. 客户端消息 ID 幂等查重；4. 写消息 + 更新会话最后消息，同一事务。
  */
 async function sendMessage(sessionId, clientMessageId, content) {
   const me = await currentUser()
@@ -216,9 +326,16 @@ async function sendMessage(sessionId, clientMessageId, content) {
   const text = assertContent(content)
   assertRateLimit(me.id)
 
-  const { peerMember } = await assertSessionAccess(me, sid)
-  if (peerMember && Number(peerMember.is_user_deleted) === 1) {
-    throw new ApiError('对方已删除，无法继续发送', 400)
+  const { session } = await assertSessionAccess(me, sid)
+  if (Number(session.session_type) === SESSION_TYPE_GROUP) {
+    if (Number(session.muted_all) === 1 && Number(session.owner_id) !== me.id) {
+      throw new ApiError('群主已开启全员禁言，暂时无法发言', 403)
+    }
+  } else {
+    const peerMember = await chatSessionMemberRepository.getPeerMember(sid, me.id)
+    if (peerMember && Number(peerMember.is_user_deleted) === 1) {
+      throw new ApiError('对方已删除，无法继续发送', 400)
+    }
   }
 
   // 幂等：同一客户端消息 ID 已存在则直接返回原消息，不重复写入
@@ -232,7 +349,8 @@ async function sendMessage(sessionId, clientMessageId, content) {
       senderId: me.id,
       clientMessageId,
       content: text,
-      status: MSG_STATUS_NORMAL
+      status: MSG_STATUS_NORMAL,
+      messageType: MSG_TYPE_USER
     })
     await chatSessionRepository.updateLastMessage(sid, mid, now)
     return mid
@@ -241,7 +359,7 @@ async function sendMessage(sessionId, clientMessageId, content) {
 }
 
 /**
- * 撤回消息：只能撤回自己 2 分钟内的正常消息；
+ * 撤回消息：只能撤回自己 2 分钟内的正常用户消息；
  * 时间窗口以数据库时钟判定（TIMESTAMPDIFF），避免主进程与 MySQL 时钟偏差。
  */
 async function recallMessage(sessionId, messageId) {
@@ -251,6 +369,7 @@ async function recallMessage(sessionId, messageId) {
 
   const msg = await chatMessageRepository.findById(Number(messageId))
   if (!msg || Number(msg.session_id) !== sid) throw new ApiError('消息不存在', 404)
+  if (Number(msg.message_type) === MSG_TYPE_SYSTEM) throw new ApiError('系统消息不能撤回', 400)
   if (Number(msg.sender_id) !== me.id) throw new ApiError('无权限：只能撤回自己的消息', 403)
   if (Number(msg.status) === MSG_STATUS_RECALLED) throw new ApiError('消息已撤回，不能重复操作', 400)
 
@@ -259,6 +378,38 @@ async function recallMessage(sessionId, messageId) {
 
   await chatMessageRepository.recall(Number(messageId))
   return toMessageDto(await chatMessageRepository.findById(Number(messageId)))
+}
+
+// ===== 群管理 =====
+
+/**
+ * 全员禁言开关：仅群主可操作；开启后群主仍可发言。
+ * 状态变化写入系统消息，其他成员通过实时推送刷新会话状态。
+ */
+async function setMutedAll(sessionId, muted) {
+  const me = await currentUser()
+  const sid = Number(sessionId)
+  if (typeof muted !== 'boolean') throw new ApiError('禁言参数不合法', 400)
+  const { session } = await assertSessionAccess(me, sid)
+  if (Number(session.session_type) !== SESSION_TYPE_GROUP) throw new ApiError('仅群聊支持全员禁言', 400)
+  if (Number(session.owner_id) !== me.id) throw new ApiError('无权限：仅群主可管理全员禁言', 403)
+  if (Number(session.muted_all) === (muted ? 1 : 0)) {
+    return { sessionId: sid, mutedAll: Number(session.muted_all) === 1 }
+  }
+
+  const message = await runTransaction(async () => {
+    await chatSessionRepository.updateMutedAll(sid, muted)
+    return createSystemMessage(
+      sid,
+      muted ? `${ownerNameOf(me)} 开启了全员禁言` : `${ownerNameOf(me)} 解除了全员禁言`,
+      `sys-group-mute-${sid}-${Date.now()}`
+    )
+  })
+  return {
+    sessionId: sid,
+    mutedAll: muted,
+    message: toMessageDto(message)
+  }
 }
 
 // ===== 已读 / 未读 =====
@@ -291,7 +442,7 @@ async function unreadCount() {
 // ===== 选人 =====
 
 /**
- * 全平台启用用户列表（发起新会话选人用）：排除自己，支持关键字搜索
+ * 全平台启用用户列表（发起新会话 / 群聊选人用）：排除自己，支持关键字搜索
  */
 async function listChatCandidates({ keyword, page } = {}) {
   const me = await currentUser()
@@ -320,8 +471,10 @@ async function countSessions(userId) {
  * 删除用户时的聊天数据清理（须由 userService 的删除事务包裹调用，内部不开事务）：
  *   1. 标记该用户所有成员记录为已删除；
  *   2. 标记该用户发送的所有消息为发送人已删除；
- *   3. 逐会话判定：双方都已删除则硬删会话、成员、消息。
- * 幂等可重入：标记带 is_user_deleted=0 / sender_deleted_mark=0 条件，重复执行无副作用。
+ *   3. 逐会话判定：
+ *      - 私聊 / 群聊有效成员为 0：硬删会话、成员、消息；
+ *      - 群聊仍有成员且原群主被删除：群主移交最早加入的剩余成员。
+ * 幂等可重入：标记带条件，重复执行无副作用。
  */
 async function markUserDeleted(userId) {
   const uid = Number(userId)
@@ -329,11 +482,18 @@ async function markUserDeleted(userId) {
   await chatMessageRepository.markSenderDeleted(uid)
   const sessions = await chatSessionMemberRepository.listSessionsOfUser(uid)
   for (const s of sessions || []) {
-    const deletedMembers = await chatSessionMemberRepository.countDeletedMembers(s.session_id)
-    if (deletedMembers >= 2) {
+    const session = await chatSessionRepository.findById(s.session_id)
+    if (!session) continue
+    const activeCount = await chatSessionMemberRepository.countActiveMembers(s.session_id)
+    if (activeCount === 0) {
       await chatMessageRepository.deleteBySessionId(s.session_id)
       await chatSessionMemberRepository.deleteBySessionId(s.session_id)
       await chatSessionRepository.deleteById(s.session_id)
+      continue
+    }
+    if (Number(session.session_type) === SESSION_TYPE_GROUP && Number(session.owner_id) === uid) {
+      const next = await chatSessionMemberRepository.findEarliestActiveMember(s.session_id, uid)
+      if (next) await chatSessionRepository.transferOwner(s.session_id, next.user_id)
     }
   }
   return true
@@ -341,11 +501,14 @@ async function markUserDeleted(userId) {
 
 module.exports = {
   openOrCreateSession,
+  createGroupSession,
   listSessions,
   getHistory,
   getIncrement,
+  listMembers,
   sendMessage,
   recallMessage,
+  setMutedAll,
   markRead,
   unreadCount,
   listChatCandidates,

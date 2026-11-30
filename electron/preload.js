@@ -12,7 +12,7 @@
  *   mentor    导师：我的学生                                   → mentor:*
  *   notice    课题组公告                                       → notice:*
  *   meeting   课题组组会                                       → meeting:*
- *   chat      一对一聊天（全平台，含主进程实时推送订阅）         → chat:*
+ *   chat      聊天（私聊 / 群聊，全平台，含主进程实时推送订阅）   → chat:*
  *   notification 通知中心（全平台，含主进程实时推送订阅）        → notification:*
  *   system    系统配置与公共系统接口                           → system:*
  *   sys       系统基础设施：数据库连接管理 / 附件 / 系统信息    → sys:*
@@ -166,10 +166,13 @@ contextBridge.exposeInMainWorld('api', {
     memberOptions: createInvoke('meeting:member-options'),
     recent: createInvoke('meeting:recent')
   },
-  // 一对一聊天（对应 ipc/chat.js，通道前缀 chat:*）
+  // 聊天（私聊 / 群聊，对应 ipc/chat.js，通道前缀 chat:*）
   chat: {
     openOrCreate: createInvoke('chat:open-or-create'),
+    createGroup: createInvoke('chat:create-group'),
     listSessions: createInvoke('chat:list-sessions'),
+    listMembers: createInvoke('chat:list-members'),
+    setMutedAll: createInvoke('chat:set-muted-all'),
     getHistory: createInvoke('chat:get-history'),
     getIncrement: createInvoke('chat:get-increment'),
     sendMessage: createInvoke('chat:send-message'),
@@ -232,6 +235,7 @@ contextBridge.exposeInMainWorld('api', {
     create: createInvoke('note:create'),
     update: createInvoke('note:update'),
     remove: createInvoke('note:delete'),
+    setPin: createInvoke('note:set-pin'),
     restore: createInvoke('note:restore'),
     purge: createInvoke('note:purge'),
     export: createInvoke('note:export')

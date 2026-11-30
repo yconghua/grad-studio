@@ -8,13 +8,17 @@
       :class="{ active: s.id === activeId }"
       @click="$emit('select', s)"
     >
-      <div class="session-avatar" :class="{ 'deleted-peer': s.peerDeleted }">
-        {{ peerInitial(s) }}
+      <div
+        class="session-avatar"
+        :class="{ 'deleted-peer': !isGroup(s) && s.peerDeleted, group: isGroup(s) }"
+      >
+        {{ sessionInitial(s) }}
       </div>
       <div class="session-main">
         <div class="session-name">
-          {{ peerName(s) }}
-          <span v-if="s.peerDeleted" class="deleted-tag">已删除</span>
+          {{ sessionName(s) }}
+          <span v-if="isGroup(s)" class="group-tag">群聊 · {{ s.memberCount || 0 }}人</span>
+          <span v-else-if="s.peerDeleted" class="deleted-tag">已删除</span>
         </div>
         <div class="session-meta">{{ timeText(s.lastMessageTime) }}</div>
       </div>
@@ -33,12 +37,18 @@ defineProps({
 })
 defineEmits(['select'])
 
-function peerName(s) {
+function isGroup(s) {
+  return Number(s.sessionType) === 2
+}
+
+function sessionName(s) {
+  if (isGroup(s)) return s.title || '群聊'
   if (s.peerDeleted) return '已删除用户'
   return s.peerRealName || s.peerUsername || '用户 #' + s.peerId
 }
 
-function peerInitial(s) {
+function sessionInitial(s) {
+  if (isGroup(s)) return '群'
   if (s.peerDeleted) return '删'
   const n = s.peerRealName || s.peerUsername || ''
   return n ? n.slice(0, 1).toUpperCase() : '?'
@@ -100,6 +110,18 @@ function timeText(ts) {
 .session-avatar.deleted-peer {
   background: var(--gray-soft);
   color: var(--muted);
+}
+.session-avatar.group {
+  background: color-mix(in srgb, var(--role-mentor) 12%, var(--bg-card));
+  color: var(--role-mentor);
+}
+.group-tag {
+  font-size: 11px;
+  color: var(--role-mentor);
+  background: color-mix(in srgb, var(--role-mentor) 12%, var(--bg-card));
+  border-radius: var(--radius-sm);
+  padding: 0 5px;
+  flex-shrink: 0;
 }
 .session-main {
   flex: 1;

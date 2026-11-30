@@ -5,7 +5,7 @@
       v-model="text"
       class="chat-textarea"
       :disabled="disabled"
-      :placeholder="disabled ? '对方已删除，无法继续聊天' : '输入消息，Enter 发送，Shift+Enter 换行'"
+      :placeholder="disabled ? (disabledReason || '当前无法发送') : '输入消息，Enter 发送，Shift+Enter 换行'"
       @keydown.enter.exact.prevent="onSend"
     ></textarea>
     <div class="input-foot">
@@ -22,7 +22,8 @@ import { computed, ref, watch } from 'vue'
 
 // 消息输入框：Enter 发送、Shift+Enter 换行、2000 字上限（与主进程校验口径一致）
 const props = defineProps({
-  disabled: { type: Boolean, default: false }
+  disabled: { type: Boolean, default: false },
+  disabledReason: { type: String, default: '' }
 })
 const emit = defineEmits(['send'])
 

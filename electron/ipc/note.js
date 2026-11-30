@@ -61,6 +61,13 @@ function register(ipcMain) {
     return noteService.deleteNote(payload && payload.id)
   }))
 
+  // 置顶 / 取消置顶
+  ipcMain.handle('note:set-pin', handler(async (_evt, payload) => {
+    await requireStudent()
+    const { id, pinned } = payload || {}
+    return noteService.setPin(id, pinned)
+  }))
+
   // 恢复（回收站 → 正常）
   ipcMain.handle('note:restore', handler(async (_evt, payload) => {
     await requireStudent()

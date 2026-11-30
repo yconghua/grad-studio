@@ -2,7 +2,7 @@
  * 消息仓库（Repository Layer）—— 对应 `chat_message` 表
  *
  * 说明：消息一旦写入永不删除（撤回置 status=2 并清空内容）；
- * 用户删除时标记 sender_deleted_mark=1；双方用户都被删除时由 chatService
+ * 用户删除时标记 sender_deleted_mark=1；会话所有成员都被删除时由 chatService
  * 在事务内硬删消息。本表不参与 BaseRepository 的 is_deleted 软删约定，SQL 均自实现。
  * 排序与增量锚点统一使用自增主键 id。
  */
@@ -10,7 +10,7 @@ const BaseRepository = require('./BaseRepository')
 
 // 消息安全返回列
 const SAFE_COLUMNS = [
-  'id', 'session_id', 'sender_id', 'client_message_id', 'content',
+  'id', 'session_id', 'sender_id', 'client_message_id', 'content', 'message_type',
   'status', 'created_at', 'recalled_at', 'sender_deleted_mark'
 ]
 
@@ -48,15 +48,16 @@ class ChatMessageRepository extends BaseRepository {
 
   /**
    * 插入消息
-   * @param {{ sessionId: number, senderId: number, clientMessageId: string, content: string, status: number }} param
+   * @param {{ sessionId: number, senderId: number, clientMessageId: string, content: string, status: number, messageType?: number }} param
    * @returns {number} 消息 id
    */
-  async create({ sessionId, senderId, clientMessageId, content, status }) {
+  async create({ sessionId, senderId, clientMessageId, content, status, messageType }) {
     return super.create({
       session_id: Number(sessionId),
       sender_id: Number(senderId),
       client_message_id: String(clientMessageId),
       content: String(content),
+      message_type: Number(messageType) || 1,
       status: Number(status)
     })
   }
@@ -92,14 +93,15 @@ class ChatMessageRepository extends BaseRepository {
   }
 
   /**
-   * 某用户全部未读消息数（未读口径：我参与会话中 id > 我的已读游标 且 非我发送 且 状态正常）
+   * 某用户全部未读消息数（未读口径：我参与会话中 id > 我的已读游标 且 非我发送 且 正常用户消息）
    * @param {number} userId
    */
   async countUnreadForUser(userId) {
     const sql =
       'SELECT COUNT(*) AS total FROM `chat_message` cm ' +
       'JOIN `chat_session_member` m ON m.session_id = cm.session_id AND m.user_id = ? ' +
-      'WHERE cm.id > COALESCE(m.last_read_message_id, 0) AND cm.sender_id != ? AND cm.status = 1'
+      'WHERE cm.id > COALESCE(m.last_read_message_id, 0) AND cm.sender_id != ? ' +
+      'AND cm.status = 1 AND cm.message_type = 1'
     const [rows] = await this._execute(sql, [Number(userId), Number(userId)], 'countUnreadForUser')
     return Number(rows[0] && rows[0].total) || 0
   }

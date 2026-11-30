@@ -1,9 +1,18 @@
-// 一对一聊天接口（对应 electron/ipc/chat.js，通道前缀 chat:*）
+// 一对一 / 群聊接口（对应 electron/ipc/chat.js，通道前缀 chat:*）
 export function openOrCreateChat(targetUserId) {
   return window.api.chat.openOrCreate({ targetUserId })
 }
+export function createGroupChat(title, memberIds) {
+  return window.api.chat.createGroup({ title, memberIds })
+}
 export function listChatSessions() {
   return window.api.chat.listSessions()
+}
+export function getChatMembers(sessionId) {
+  return window.api.chat.listMembers({ sessionId })
+}
+export function setChatMutedAll(sessionId, muted) {
+  return window.api.chat.setMutedAll({ sessionId, muted })
 }
 export function getChatHistory(sessionId, beforeId, limit = 50) {
   return window.api.chat.getHistory({ sessionId, beforeId, limit })

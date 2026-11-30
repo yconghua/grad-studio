@@ -14,6 +14,9 @@ export function updateNote(id, data = {}) {
 export function deleteNote(id) {
   return window.api.note.remove({ id })
 }
+export function setNotePin(id, pinned) {
+  return window.api.note.setPin({ id, pinned })
+}
 export function restoreNote(id) {
   return window.api.note.restore({ id })
 }

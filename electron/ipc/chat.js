@@ -1,5 +1,5 @@
 /**
- * 路由层（IPC Layer）—— 一对一聊天路由（chat:* 前缀）
+ * 路由层（IPC Layer）—— 聊天路由（私聊 / 群聊，chat:* 前缀）
  *
  * 权限闸门：
  *   - 聊天为全平台功能：任意已登录启用用户可发起会话 / 收发消息 / 撤回 / 已读（无角色差异）；
@@ -28,10 +28,30 @@ async function requireSuperAdmin() {
 }
 
 function register(ipcMain) {
-  // 发起或打开会话（目标用户 ID）
+  // 发起或打开私聊会话（目标用户 ID）
   ipcMain.handle('chat:open-or-create', handler(async (_evt, payload) => {
     await requireLogin()
     return chatService.openOrCreateSession(payload && payload.targetUserId)
+  }))
+
+  // 创建群聊（至少 2 位其他成员，全平台不限课题组）
+  ipcMain.handle('chat:create-group', handler(async (_evt, payload) => {
+    await requireLogin()
+    const { title, memberIds } = payload || {}
+    return chatService.createGroupSession(title, memberIds)
+  }))
+
+  // 会话成员列表（群聊成员面板）
+  ipcMain.handle('chat:list-members', handler(async (_evt, payload) => {
+    await requireLogin()
+    return chatService.listMembers(payload && payload.sessionId)
+  }))
+
+  // 全员禁言开关（仅群主）
+  ipcMain.handle('chat:set-muted-all', handler(async (_evt, payload) => {
+    await requireLogin()
+    const { sessionId, muted } = payload || {}
+    return chatService.setMutedAll(sessionId, muted)
   }))
 
   // 我的会话列表（含未读）

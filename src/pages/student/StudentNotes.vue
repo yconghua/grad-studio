@@ -48,8 +48,19 @@
               <div class="empty">{{ tab === 'deleted' ? '回收站是空的' : '还没有笔记，点击右上角「新建笔记」开始' }}</div>
             </td>
           </tr>
-          <tr v-for="n in list" :key="n.id" class="row-click" @click="onPick(n)">
-            <td><span class="title-cell" :title="n.title || '无标题笔记'">{{ n.title || '无标题笔记' }}</span></td>
+          <tr
+            v-for="n in list"
+            :key="n.id"
+            class="row-click"
+            :class="{ 'row-pinned': n.is_pinned }"
+            @click="onPick(n)"
+          >
+            <td>
+              <span class="title-wrap">
+                <PushpinFilled v-if="n.is_pinned" class="pin-icon" title="已置顶" />
+                <span class="title-cell" :title="n.title || '无标题笔记'">{{ n.title || '无标题笔记' }}</span>
+              </span>
+            </td>
             <td><span class="cat-badge">{{ categoryLabel(n.category) }}</span></td>
             <td class="time-cell">{{ timeText(tab === 'deleted' ? n.deleted_at : n.change_ts) }}</td>
             <td class="op-cell" @click.stop>
@@ -58,6 +69,13 @@
                 <button type="button" class="btn btn-sm btn-danger" @click="onPurge(n)">彻底删除</button>
               </template>
               <template v-else>
+                <button
+                  type="button"
+                  class="btn btn-sm pin-action"
+                  :class="{ 'is-pinned': n.is_pinned }"
+                  :disabled="pinBusyId === n.id"
+                  @click="onTogglePinRow(n)"
+                >{{ n.is_pinned ? '取消置顶' : '置顶' }}</button>
                 <button type="button" class="btn btn-sm" @click="onEditRow(n)">编辑</button>
                 <button type="button" class="btn btn-sm btn-danger" @click="onDeleteRow(n)">删除</button>
               </template>
@@ -95,7 +113,8 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { useRoute, onBeforeRouteLeave } from 'vue-router'
-import { listNotes, deleteNote, restoreNote, purgeNote } from '../../api/note'
+import { PushpinFilled } from '@ant-design/icons-vue'
+import { listNotes, deleteNote, restoreNote, purgeNote, setNotePin } from '../../api/note'
 import { NOTE_CATEGORIES } from '../../config/constants'
 import { dialogAlert, dialogConfirm } from '../../composables/useDialog'
 import { useAutoRefresh } from '../../composables/useAutoRefresh'
@@ -115,6 +134,7 @@ const totalPages = ref(1)
 const total = ref(0)
 const list = ref([])
 const loading = ref(false)
+const pinBusyId = ref(null)
 
 // ===== 详情 / 编辑弹窗 =====
 const editorRef = ref(null)
@@ -261,6 +281,24 @@ onBeforeRouteLeave(async () => {
 })
 
 // ===== 删除 / 恢复 / 彻底删除 =====
+async function onTogglePinRow(n) {
+  if (pinBusyId.value != null) return
+  pinBusyId.value = n.id
+  const next = !n.is_pinned
+  try {
+    const res = await setNotePin(n.id, next)
+    if (!res || !res.success) {
+      dialogAlert((res && res.message) || '置顶操作失败，请重试')
+      return
+    }
+    n.is_pinned = next ? 1 : 0
+    load()
+    await refreshAfterWrite(next ? '已置顶' : '已取消置顶')
+  } finally {
+    pinBusyId.value = null
+  }
+}
+
 async function onDeleteRow(n) {
   const ok = await dialogConfirm('删除后将移入回收站，可随时恢复。确定删除吗？', '删除笔记')
   if (!ok) return
@@ -348,6 +386,18 @@ useAutoRefresh(load)
 .search-input {
   width: 240px;
 }
+.title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 420px;
+  vertical-align: middle;
+}
+.pin-icon {
+  flex: 0 0 auto;
+  color: var(--warning);
+  font-size: 13px;
+}
 .title-cell {
   display: inline-block;
   max-width: 420px;
@@ -355,6 +405,18 @@ useAutoRefresh(load)
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: middle;
+}
+.row-pinned {
+  background: color-mix(in srgb, var(--warning-soft) 42%, transparent);
+}
+.pin-action.is-pinned {
+  border-color: color-mix(in srgb, var(--warning) 36%, var(--border-strong));
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.pin-action.is-pinned:hover {
+  background: color-mix(in srgb, var(--warning) 16%, var(--bg-card));
+  border-color: var(--warning);
 }
 .cat-badge {
   display: inline-block;

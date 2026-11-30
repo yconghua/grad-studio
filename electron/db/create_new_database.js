@@ -225,6 +225,40 @@ async function syncTableColumns(conn, tableInfo, file) {
 }
 
 /**
+ * 列可空性同步：schema 声明为可空、但旧库仍为 NOT NULL 时，放宽为可空。
+ * 只做「NOT NULL → NULL」的放宽，不反向收紧，避免历史数据导致迁移失败。
+ * 典型场景：chat_session 从仅私聊扩展为私聊/群聊，群聊 user_low / user_high 需要写 NULL。
+ */
+async function syncTableNullability(conn, tableInfo, file) {
+  const { table, columns } = tableInfo
+  if (!columns || columns.length === 0) return
+
+  const [rows] = await conn.query(
+    `SELECT COLUMN_NAME AS name, IS_NULLABLE AS nullable FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = ?`,
+    [table]
+  )
+  const nullableMap = new Map()
+  for (const r of rows || []) {
+    const n = r && (r.name || r.COLUMN_NAME || r.column_name)
+    const nullable = r && (r.nullable || r.IS_NULLABLE || r.is_nullable)
+    if (n) nullableMap.set(String(n).toLowerCase(), String(nullable).toUpperCase())
+  }
+
+  const safeTable = '`' + table.replace(/`/g, '``') + '`'
+  for (const col of columns) {
+    if (/NOT\s+NULL/i.test(col.def)) continue
+    if (nullableMap.get(col.name.toLowerCase()) !== 'NO') continue
+    try {
+      await conn.query(`ALTER TABLE ${safeTable} MODIFY COLUMN ${col.def}`)
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err)
+      throw new Error(`放宽表 \`${table}\` 列 \`${col.name}\` 可空性失败（文件：${file}）：${msg}`)
+    }
+    nullableMap.set(col.name.toLowerCase(), 'YES')
+  }
+}
+
+/**
  * 清理遗留的通用更新时间列（updated_at / update_time），统一收敛到 change_ts。
  * 仅当列仍存在于库中且新 schema 未声明时才 DROP；已清理的表下次跳过，天然幂等。
  * 说明：旧列若被复合索引引用（如 note 的 idx_user_deleted_updated），MySQL 在
@@ -293,6 +327,7 @@ async function initDatabase({ host, port, user, password, database }) {
       //    已存在的表缺列时才补列——这就是「版本升级加列生效」的关键一步。
       for (const tableInfo of parseCreateTables(sql)) {
         await syncTableColumns(conn, tableInfo, file)
+        await syncTableNullability(conn, tableInfo, file)
       }
 
       // 3) 旧列清理：统一收敛到 change_ts，库中残留的 updated_at / update_time 删除。

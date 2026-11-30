@@ -13,6 +13,7 @@
       :key="m.localKey || m.id"
       :message="m"
       :mine="Number(m.senderId) === myUserId"
+      :sender-name="senderNames[Number(m.senderId)] || ''"
       @recall="$emit('recall', m)"
     />
   </div>
@@ -27,7 +28,8 @@ const props = defineProps({
   messages: { type: Array, default: () => [] },
   myUserId: { type: Number, required: true },
   hasMore: { type: Boolean, default: false },
-  loadingMore: { type: Boolean, default: false }
+  loadingMore: { type: Boolean, default: false },
+  senderNames: { type: Object, default: () => ({}) }
 })
 const emit = defineEmits(['load-more', 'recall'])
 

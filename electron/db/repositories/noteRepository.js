@@ -9,7 +9,7 @@ const BaseRepository = require('./BaseRepository')
 const { buildUpdateSet, buildOrderBy, normalizePage, buildPageMeta } = require('./queryHelpers')
 
 // 列表安全返回列（不含 content 大字段，列表页不需要；详情单独取全列）
-const LIST_COLUMNS = ['id', 'title', 'category', 'version', 'created_at', 'change_ts', 'deleted_at']
+const LIST_COLUMNS = ['id', 'title', 'category', 'version', 'is_pinned', 'pinned_at', 'created_at', 'change_ts', 'deleted_at']
 
 // 后端排序白名单：语义字段 → 可信 SQL 片段（不接受前端列名）
 const NOTE_SORT_MAP = {
@@ -82,12 +82,16 @@ class NoteRepository extends BaseRepository {
     const total = Number(countRows[0] && countRows[0].total) || 0
 
     const { page, pageSize, limit, offset } = normalizePage(filters.page)
+    // 正常笔记列表始终置顶优先，再按用户选择的字段排序；回收站不参与置顶排序。
     // LIMIT/OFFSET 直接内联整数值（normalizePage 已做 parseInt 归一化），规避
     // prepared statement 对 LIMIT ? 占位符的支持问题（与 userRepository.pagedList 一致）。
     // summary：截取 content 前 120 字供列表摘要，避免大字段（LONGTEXT）整列回传。
+    const sortClause = buildOrderBy(filters, NOTE_SORT_MAP, '`change_ts` DESC')
+    const sortBody = sortClause ? sortClause.slice('ORDER BY '.length) : '`change_ts` DESC'
+    const pinPrefix = Number(filters.isDeleted) === 0 ? '`is_pinned` DESC, ' : ''
     const sql =
       `SELECT ${cols(LIST_COLUMNS)}, SUBSTRING(\`content\`, 1, 120) AS summary FROM \`note\` ${where}${extraClause}
-       ${buildOrderBy(filters, NOTE_SORT_MAP, '`change_ts` DESC')} LIMIT ${limit} OFFSET ${offset}`
+       ORDER BY ${pinPrefix}${sortBody} LIMIT ${limit} OFFSET ${offset}`
     const [rows] = await this._execute(sql, values, 'pagedList')
     return { list: rows, ...buildPageMeta(total, page, pageSize) }
   }
@@ -132,14 +136,48 @@ class NoteRepository extends BaseRepository {
   }
 
   /**
-   * 软删除（进回收站）：is_deleted=1 且写入删除时间
+   * 统计本人正常笔记中的置顶数量（服务层用于上限校验）
+   * @param {number} userId
+   * @returns {number}
+   */
+  async countPinned(userId) {
+    const sql =
+      'SELECT COUNT(*) AS total FROM `note` WHERE user_id = ? AND is_deleted = 0 AND is_pinned = 1'
+    const [rows] = await this._execute(sql, [Number(userId)], 'countPinned')
+    return Number(rows[0] && rows[0].total) || 0
+  }
+
+  /**
+   * 设置 / 取消置顶：只作用于本人正常笔记；置顶写入时间，取消清零
+   * 不递增 version：置顶属于列表元信息，不应让正在编辑的旧版本失效
+   * @param {number} id
+   * @param {number} userId
+   * @param {boolean} pinned
+   * @returns {number} 受影响行数
+   */
+  async setPinned(id, userId, pinned) {
+    const flag = pinned ? 1 : 0
+    const sql =
+      `UPDATE \`note\` SET is_pinned = ?,
+         pinned_at = CASE WHEN ? = 1 THEN NOW() ELSE NULL END
+       WHERE id = ? AND user_id = ? AND is_deleted = 0`
+    const [result] = await this._execute(
+      sql,
+      [flag, flag, Number(id), Number(userId)],
+      'setPinned'
+    )
+    return result.affectedRows
+  }
+
+  /**
+   * 软删除（进回收站）：is_deleted=1 且写入删除时间；同时清除置顶，恢复后不自动置顶
    * @param {number} id
    * @param {number} userId
    * @returns {number}
    */
   async softDelete(id, userId) {
     const sql =
-      'UPDATE `note` SET is_deleted = 1, deleted_at = NOW() WHERE id = ? AND user_id = ? AND is_deleted = 0'
+      'UPDATE `note` SET is_deleted = 1, deleted_at = NOW(), is_pinned = 0, pinned_at = NULL WHERE id = ? AND user_id = ? AND is_deleted = 0'
     const [result] = await this._execute(sql, [Number(id), Number(userId)], 'softDelete')
     return result.affectedRows
   }
