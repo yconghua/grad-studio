@@ -175,6 +175,7 @@ contextBridge.exposeInMainWorld('api', {
     listSessions: createInvoke('chat:list-sessions'),
     listMembers: createInvoke('chat:list-members'),
     setMutedAll: createInvoke('chat:set-muted-all'),
+    deleteGroup: createInvoke('chat:delete-group'),
     getHistory: createInvoke('chat:get-history'),
     getIncrement: createInvoke('chat:get-increment'),
     sendMessage: createInvoke('chat:send-message'),

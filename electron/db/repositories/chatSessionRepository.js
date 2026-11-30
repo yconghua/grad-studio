@@ -37,6 +37,16 @@ class ChatSessionRepository extends BaseRepository {
   }
 
   /**
+   * 事务内锁定会话行（删除群 / 发送消息串行化用）
+   * @param {number} id
+   */
+  async findByIdForUpdate(id) {
+    const sql = `SELECT ${cols(SAFE_COLUMNS)} FROM \`chat_session\` s WHERE s.id = ? FOR UPDATE`
+    const [rows] = await this._execute(sql, [Number(id)], 'findByIdForUpdate')
+    return rows[0] || null
+  }
+
+  /**
    * 按用户对查询私聊会话（user_low < user_high）
    * @param {number} low
    * @param {number} high

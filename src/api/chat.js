@@ -20,6 +20,9 @@ export function getChatMembers(sessionId) {
 export function setChatMutedAll(sessionId, muted) {
   return window.api.chat.setMutedAll({ sessionId, muted })
 }
+export function deleteGroupChat(sessionId) {
+  return window.api.chat.deleteGroup({ sessionId })
+}
 export function getChatHistory(sessionId, beforeId, limit = 50) {
   return window.api.chat.getHistory({ sessionId, beforeId, limit })
 }

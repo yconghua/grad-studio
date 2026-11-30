@@ -67,6 +67,12 @@ function register(ipcMain) {
     return chatService.setMutedAll(sessionId, muted)
   }))
 
+  // 解散群聊（仅群主，物理删除全部记录）
+  ipcMain.handle('chat:delete-group', handler(async (_evt, payload) => {
+    await requireLogin()
+    return chatService.deleteGroupSession(payload && payload.sessionId)
+  }))
+
   // 我的会话列表（含未读）
   ipcMain.handle('chat:list-sessions', handler(async () => {
     await requireLogin()

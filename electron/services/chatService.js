@@ -3,7 +3,7 @@
  *
  * 权限模型（唯一可信来源：主进程会话 authService.getCurrentUser）：
  *   - 聊天为全平台功能，四类角色与未入组用户权限一致，无课题组限制；
- *   - 群聊仅群主可开启 / 解除全员禁言；禁言开启后群主仍可发言；
+ *   - 群聊仅群主可开启 / 解除全员禁言、解散群聊；禁言开启后群主仍可发言；
  *   - 身份与所有者一律由服务端会话 / 会话表判定，不信任前端传入的 userId / ownerId。
  *
  * 会话模型：
@@ -80,6 +80,24 @@ function assertContent(content) {
     throw new ApiError('消息内容包含不允许的代码片段', 400)
   }
   return c
+}
+
+// 会话级串行锁：删除群与发送消息互斥，避免删除瞬间写入孤儿消息
+const sessionLocks = new Map()
+
+async function withSessionLock(sessionId, task) {
+  const key = Number(sessionId)
+  const previous = sessionLocks.get(key) || Promise.resolve()
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  sessionLocks.set(key, gate)
+  try {
+    await previous
+    return await task()
+  } finally {
+    release()
+    if (sessionLocks.get(key) === gate) sessionLocks.delete(key)
+  }
 }
 
 // 限频校验：滑动窗口内超过上限即拒绝（按用户全局，跨所有会话）
@@ -526,8 +544,12 @@ async function listMembers(sessionId) {
  *   2. 限频；3. 客户端消息 ID 幂等查重；4. 写消息 + 更新会话最后消息，同一事务。
  */
 async function sendMessage(sessionId, clientMessageId, content) {
-  const me = await currentUser()
   const sid = Number(sessionId)
+  return withSessionLock(sid, () => sendMessageLocked(sid, clientMessageId, content))
+}
+
+async function sendMessageLocked(sid, clientMessageId, content) {
+  const me = await currentUser()
   if (!clientMessageId || typeof clientMessageId !== 'string' || clientMessageId.length > 64) {
     throw new ApiError('客户端消息ID不合法', 400)
   }
@@ -595,8 +617,12 @@ async function recallMessage(sessionId, messageId) {
  * 状态变化写入系统消息，其他成员通过实时推送刷新会话状态。
  */
 async function setMutedAll(sessionId, muted) {
-  const me = await currentUser()
   const sid = Number(sessionId)
+  return withSessionLock(sid, () => setMutedAllLocked(sid, muted))
+}
+
+async function setMutedAllLocked(sid, muted) {
+  const me = await currentUser()
   if (typeof muted !== 'boolean') throw new ApiError('禁言参数不合法', 400)
   const { session } = await assertSessionAccess(me, sid)
   if (Number(session.session_type) !== SESSION_TYPE_GROUP) throw new ApiError('仅群聊支持全员禁言', 400)
@@ -618,6 +644,31 @@ async function setMutedAll(sessionId, muted) {
     mutedAll: muted,
     message: toMessageDto(message)
   }
+}
+
+/**
+ * 解散群聊：仅群主可操作，物理删除该群全部消息、成员与会话。
+ * 与会话发送共用会话锁，避免删除过程中写入孤儿消息。
+ */
+async function deleteGroupSession(sessionId) {
+  const me = await currentUser()
+  const sid = Number(sessionId)
+  if (!Number.isInteger(sid) || sid <= 0) throw new ApiError('会话不存在', 404)
+
+  return withSessionLock(sid, async () => {
+    await runTransaction(async () => {
+      const session = await chatSessionRepository.findByIdForUpdate(sid)
+      if (!session) throw new ApiError('会话不存在', 404)
+      if (Number(session.session_type) !== SESSION_TYPE_GROUP) throw new ApiError('仅群聊支持解散', 400)
+      if (Number(session.owner_id) !== Number(me.id)) throw new ApiError('无权限：仅群主可解散群聊', 403)
+
+      await chatMessageRepository.deleteBySessionId(sid)
+      await chatSessionMemberRepository.deleteBySessionId(sid)
+      const removed = await chatSessionRepository.deleteById(sid)
+      if (!removed) throw new ApiError('群聊解散失败，请稍后重试', 500)
+    })
+    return { sessionId: sid, deleted: true }
+  })
 }
 
 // ===== 已读 / 未读 =====
@@ -719,6 +770,7 @@ module.exports = {
   sendMessage,
   recallMessage,
   setMutedAll,
+  deleteGroupSession,
   markRead,
   unreadCount,
   listChatCandidates,

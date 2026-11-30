@@ -24,6 +24,8 @@ let userId = null
 let anchorMaxId = 0
 // 最近撤回锚点：recalled_at#id（同秒多条撤回也能区分）
 let anchorRecalledKey = ''
+// 会话集合锚点：用于发现群解散 / 会话被移除
+let anchorSessionIds = new Set()
 // 未读总数锚点：已读/撤回/对方删除等一切导致未读数变化的场景都要实时反映到角标
 let anchorUnreadTotal = -1
 
@@ -31,6 +33,7 @@ let anchorUnreadTotal = -1
 async function refreshAnchors() {
   const sessions = await chatSessionMemberRepository.listSessionsOfUser(userId)
   const sessionIds = (sessions || []).map((r) => r.session_id)
+  anchorSessionIds = new Set(sessionIds.map(Number))
   anchorMaxId = sessionIds.length ? await chatMessageRepository.maxIdOfSessions(sessionIds) : 0
   anchorRecalledKey = await recalledKeyOf(sessionIds)
   anchorUnreadTotal = await chatMessageRepository.countUnreadForUser(userId)
@@ -50,10 +53,11 @@ function broadcast(payload) {
   }
 }
 
-// 单轮检测：对比三个锚点，有变化则更新锚点并推送。
+// 单轮检测：对比锚点，有变化则更新锚点并推送。
 // 事件语义：
 //   - new-message：新消息（渲染层据此拉增量）
 //   - recalled：撤回（渲染层据此把已拉区间的消息替换为占位）
+//   - session-removed：会话消失（群主解散群聊，渲染层移除该会话）
 //   - unread-changed：未读数变化但无新消息/撤回（已读清零、撤回重算等，渲染层刷新角标）
 // 未读数（unreadTotal）随每次事件附带，渲染层角标收到即更新。
 async function tick() {
@@ -61,6 +65,9 @@ async function tick() {
   try {
     const sessions = await chatSessionMemberRepository.listSessionsOfUser(userId)
     const sessionIds = (sessions || []).map((r) => r.session_id)
+    const currentSessionIds = new Set(sessionIds.map(Number))
+    const removedSessionIds = [...anchorSessionIds].filter((id) => !currentSessionIds.has(id))
+    anchorSessionIds = currentSessionIds
 
     const maxId = sessionIds.length ? await chatMessageRepository.maxIdOfSessions(sessionIds) : 0
     const recalledKey = await recalledKeyOf(sessionIds)
@@ -70,6 +77,10 @@ async function tick() {
     anchorUnreadTotal = unreadTotal
 
     let changed = false
+    if (removedSessionIds.length) {
+      changed = true
+      broadcast({ type: 'session-removed', sessionIds: removedSessionIds, unreadTotal })
+    }
     if (maxId > anchorMaxId) {
       anchorMaxId = maxId
       changed = true
@@ -116,6 +127,7 @@ function stop() {
   userId = null
   anchorMaxId = 0
   anchorRecalledKey = ''
+  anchorSessionIds = new Set()
   anchorUnreadTotal = -1
 }
 

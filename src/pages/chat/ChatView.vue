@@ -31,6 +31,13 @@
               :disabled="muteBusy"
               @click="toggleMuteAll"
             >{{ activeSession.mutedAll ? '解除禁言' : '全员禁言' }}</button>
+            <button
+              v-if="isGroupSession && isOwner"
+              type="button"
+              class="btn btn-sm danger-btn"
+              :disabled="deleteBusy"
+              @click="dissolveGroup"
+            >{{ deleteBusy ? '删除中…' : '解散群聊' }}</button>
           </div>
         </div>
         <ChatMessageList
@@ -79,10 +86,11 @@ import {
   markChatRead,
   recallChatMessage,
   setChatMutedAll,
+  deleteGroupChat,
   onChatEvent
 } from '../../api/chat'
 import { useSession } from '../../composables/useSession'
-import { dialogAlert } from '../../composables/useDialog'
+import { dialogAlert, dialogPrompt } from '../../composables/useDialog'
 
 // 聊天主页面：会话列表 + 消息区 + 发起会话弹窗
 // 实时性：主进程 ChatPoller 每 2 秒检测共享库变化并推送 chat:event（事件驱动），
@@ -155,6 +163,7 @@ const disabledReason = computed(() => {
 // ===== 群管理 =====
 const membersOpen = ref(false)
 const muteBusy = ref(false)
+const deleteBusy = ref(false)
 
 async function toggleMuteAll() {
   if (!activeSession.value || muteBusy.value) return
@@ -173,6 +182,51 @@ async function toggleMuteAll() {
   } finally {
     muteBusy.value = false
   }
+}
+
+// 群主解散群聊：高危确认后物理删除，所有成员失联
+async function dissolveGroup() {
+  if (!activeSession.value || !isOwner.value || deleteBusy.value) return
+  const sid = Number(activeSession.value.id)
+  const title = peerName.value || '该群聊'
+  const input = await dialogPrompt(
+    `将永久删除群聊「${title}」及全部聊天记录，所有成员都会被移出，且无法恢复。\n请输入「删除」确认。`,
+    '',
+    '解散群聊'
+  )
+  if (input === null) return
+  if (String(input).trim() !== '删除') {
+    await dialogAlert('输入不匹配，已取消解散')
+    return
+  }
+
+  deleteBusy.value = true
+  try {
+    const res = await deleteGroupChat(sid)
+    if (res && res.success) {
+      removeSessionLocally(sid)
+      await loadSessions()
+    } else {
+      await dialogAlert((res && res.message) || '解散群聊失败')
+    }
+  } catch (e) {
+    await dialogAlert((e && e.message) || '解散群聊失败，请重试')
+  } finally {
+    deleteBusy.value = false
+  }
+}
+
+// 本地移除会话，若正在查看则清空右侧消息区
+function removeSessionLocally(sessionId) {
+  const sid = Number(sessionId)
+  sessions.value = (sessions.value || []).filter((s) => Number(s.id) !== sid)
+  if (Number(activeSessionId.value) !== sid) return
+  activeSessionId.value = null
+  messages.value = []
+  hasMore.value = false
+  loadingMore.value = false
+  senderNames.value = {}
+  membersOpen.value = false
 }
 
 // ===== 会话列表 =====
@@ -322,6 +376,18 @@ let fallbackTimer = null
 // 纯未读变化（已读清零等）只需刷新会话列表红点
 function onChatPush(data) {
   if (!data) return
+  if (data.type === 'session-removed') {
+    const removedIds = (data.sessionIds || []).map(Number)
+    const activeRemoved = removedIds.includes(Number(activeSessionId.value))
+    if (activeRemoved) {
+      removeSessionLocally(activeSessionId.value)
+      loadSessions()
+      dialogAlert('该群聊已被群主解散')
+    } else {
+      loadSessions()
+    }
+    return
+  }
   if (data.type === 'recalled' && data.sessionId === activeSessionId.value) {
     const idx = messages.value.findIndex((m) => m.id === data.messageId)
     if (idx >= 0) {
@@ -460,6 +526,14 @@ onUnmounted(() => {
   color: var(--warning);
   border-color: color-mix(in srgb, var(--warning) 35%, var(--border));
   background: var(--warning-soft);
+}
+.danger-btn {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--border));
+}
+.danger-btn:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: var(--danger);
 }
 .peer-deleted-tip {
   font-size: 12px;
