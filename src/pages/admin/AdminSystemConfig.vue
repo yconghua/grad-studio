@@ -74,6 +74,52 @@
     <!-- 块 5：全局默认字号 -->
     <FontScalePanel mode="global" />
 
+    <!-- 块 6：登录与安全 -->
+    <div class="panel">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <p class="panel-title" style="margin: 0">登录与安全</p>
+        <button class="btn btn-primary btn-sm" :disabled="securitySaving" @click="saveSecurity">{{ securitySaving ? '保存中…' : '保存' }}</button>
+      </div>
+      <div class="sec-grid">
+        <div class="field">
+          <label>连续失败锁定次数</label>
+          <input v-model.number="securityForm.maxFailures" type="number" class="input" min="3" max="20" />
+        </div>
+        <div class="field">
+          <label>锁定时长（分钟）</label>
+          <input v-model.number="securityForm.lockMinutes" type="number" class="input" min="1" max="60" />
+        </div>
+        <div class="field">
+          <label>验证码触发次数</label>
+          <input v-model.number="securityForm.captchaThreshold" type="number" class="input" min="1" max="10" />
+        </div>
+        <div class="field">
+          <label>免密登录有效天数</label>
+          <input v-model.number="securityForm.rememberDays" type="number" class="input" min="1" max="30" />
+        </div>
+      </div>
+      <p class="hint" style="margin-top: 10px">修改后对下一次登录立即生效；已锁定账号仍按原锁定时间到期，已签发的免密票据按原到期时间失效。</p>
+    </div>
+
+    <!-- 块 7：管理员联系方式 -->
+    <div class="panel">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <p class="panel-title" style="margin: 0">管理员联系方式</p>
+        <button class="btn btn-primary btn-sm" :disabled="contactSaving" @click="saveContact">{{ contactSaving ? '保存中…' : '保存' }}</button>
+      </div>
+      <div class="sec-grid">
+        <div class="field">
+          <label>管理员邮箱</label>
+          <input v-model.trim="contactForm.email" class="input" placeholder="例如 admin@example.com" />
+        </div>
+        <div class="field">
+          <label>联系说明</label>
+          <input v-model.trim="contactForm.note" class="input" placeholder="例如 工作日 9:00–18:00 回复" maxlength="100" />
+        </div>
+      </div>
+      <p class="hint" style="margin-top: 10px">登录页账号停用提示、忘记密码弹窗与系统简介「技术支持」共用该联系方式。</p>
+    </div>
+
     <!-- 块 5：系统参数 -->
     <div class="panel">
       <div style="display: flex; align-items: center; justify-content: space-between">
@@ -255,7 +301,7 @@ import { ref, reactive, onMounted } from 'vue'
 import RowDetailDialog from '../../components/common/RowDetailDialog.vue'
 import AdminConfigFormDialog from '../../components/admin/AdminConfigFormDialog.vue'
 import FontScalePanel from '../../components/common/FontScalePanel.vue'
-import { getSystemInfo, getDatabaseInfo, listParams, createParam, updateParam, deleteParam, exportDb, openDevConsole, openAppFolder, openDataFolder, clearCache, getDiagInfo, getDiagLogs, exportDiagLog, openDiagFolder, listLoginLogs, exportLoginLogs, getLoginLogRetainDays, setLoginLogRetainDays } from '../../api'
+import { getSystemInfo, getDatabaseInfo, getIntroduction, getSecurityPolicy, updateSecurityPolicy, listParams, createParam, updateParam, deleteParam, exportDb, openDevConsole, openAppFolder, openDataFolder, clearCache, getDiagInfo, getDiagLogs, exportDiagLog, openDiagFolder, listLoginLogs, exportLoginLogs, getLoginLogRetainDays, setLoginLogRetainDays } from '../../api'
 import { dialogAlert, dialogConfirm } from '../../composables/useDialog'
 import { refreshAfterWrite } from '../../composables/useGlobalRefresh'
 import { useAutoRefresh } from '../../composables/useAutoRefresh'
@@ -439,6 +485,114 @@ const isEdit = ref(false)
 const editId = ref(null)
 const form = reactive({ configKey: '', configValue: '', configType: 'string', description: '' })
 
+// ===== 登录与安全 =====
+const securityForm = reactive({ maxFailures: 5, lockMinutes: 5, captchaThreshold: 3, rememberDays: 7 })
+const securitySaving = ref(false)
+
+async function loadSecurity() {
+  try {
+    const res = await getSecurityPolicy()
+    if (res && res.success && res.data) Object.assign(securityForm, res.data)
+  } catch (e) {
+    // 读取失败时保留默认值，避免系统配置页整体不可用
+  }
+}
+
+async function saveSecurity() {
+  if (securitySaving.value) return
+  const values = {
+    maxFailures: Number(securityForm.maxFailures),
+    lockMinutes: Number(securityForm.lockMinutes),
+    captchaThreshold: Number(securityForm.captchaThreshold),
+    rememberDays: Number(securityForm.rememberDays)
+  }
+  if (values.maxFailures < 3 || values.maxFailures > 20) return dialogAlert('锁定失败次数需在 3–20 之间')
+  if (values.lockMinutes < 1 || values.lockMinutes > 60) return dialogAlert('锁定时长需在 1–60 分钟之间')
+  if (values.captchaThreshold < 1 || values.captchaThreshold > 10) return dialogAlert('验证码触发次数需在 1–10 之间')
+  if (values.rememberDays < 1 || values.rememberDays > 30) return dialogAlert('免密天数需在 1–30 天之间')
+  securitySaving.value = true
+  try {
+    const res = await updateSecurityPolicy(values)
+    if (res && res.success) {
+      Object.assign(securityForm, res.data || values)
+      await refreshAfterWrite('登录安全策略已保存')
+    } else {
+      dialogAlert((res && res.message) || '保存失败')
+    }
+  } catch (e) {
+    dialogAlert('保存失败，请重试')
+  } finally {
+    securitySaving.value = false
+  }
+}
+
+// ===== 管理员联系方式 =====
+const contactForm = reactive({ email: '', note: '' })
+const contactSaving = ref(false)
+let contactEmailId = null
+let contactNoteId = null
+
+async function loadContact() {
+  try {
+    const res = await getIntroduction()
+    if (res && res.success && res.data) {
+      contactForm.email = res.data.adminContactEmail || ''
+      contactForm.note = res.data.adminContactNote || ''
+    }
+    const paramsRes = await listParams({ page: 1, keyword: 'system.admin_contact' })
+    if (paramsRes && paramsRes.success) {
+      const list = (paramsRes.data && paramsRes.data.list) || []
+      const emailRow = list.find((p) => p.configKey === 'system.admin_contact_email')
+      const noteRow = list.find((p) => p.configKey === 'system.admin_contact_note')
+      contactEmailId = emailRow ? emailRow.id : null
+      contactNoteId = noteRow ? noteRow.id : null
+    }
+  } catch (e) {
+    // 读取失败时保留默认联系方式，保存仍可创建参数
+  }
+}
+
+async function upsertContactParam(key, value, description, currentId) {
+  if (currentId) {
+    const res = await updateParam(currentId, { configValue: value })
+    return res && res.success ? currentId : null
+  }
+  const res = await createParam({ configKey: key, configValue: value, configType: 'string', description })
+  return res && res.success && res.data ? res.data.id : null
+}
+
+async function saveContact() {
+  if (contactSaving.value) return
+  const email = String(contactForm.email || '').trim()
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return dialogAlert('请输入合法的管理员邮箱')
+  contactSaving.value = true
+  try {
+    const emailId = await upsertContactParam(
+      'system.admin_contact_email',
+      email,
+      '管理员联系邮箱（登录页停用提示、忘记密码、系统简介技术支持共用）',
+      contactEmailId
+    )
+    const noteId = await upsertContactParam(
+      'system.admin_contact_note',
+      String(contactForm.note || '').trim(),
+      '管理员联系说明（如回复时间）',
+      contactNoteId
+    )
+    if (!emailId || !noteId) {
+      await loadContact()
+      return dialogAlert('联系方式保存失败，请重试')
+    }
+    contactEmailId = emailId
+    contactNoteId = noteId
+    await refreshAfterWrite('管理员联系方式已保存')
+  } catch (e) {
+    dialogAlert('保存失败，请重试')
+  } finally {
+    contactSaving.value = false
+  }
+}
+
 // ===== 默认主题（外观） =====
 const defaultTheme = ref('system')
 const themeSaving = ref(false)
@@ -615,6 +769,8 @@ onMounted(() => {
   loadDb()
   loadParams()
   loadDefaultTheme()
+  loadSecurity()
+  loadContact()
   loadDiag()
   loadLoginLogs()
   loadRetainDays()
@@ -628,6 +784,16 @@ useAutoRefresh(() => {
 </script>
 
 <style scoped>
+.sec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px 20px;
+  margin-top: 12px;
+}
+.sec-grid .field {
+  margin: 0;
+}
+
 /* 日志查看区：等宽字体、暗底，错误行标红；高度固定内部滚动 */
 .log-box {
   margin-top: 12px;

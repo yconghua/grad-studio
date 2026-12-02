@@ -2,8 +2,7 @@
  * 记住我服务（RememberService）
  *
  * 职责：把「记住我」登录所需信息（账号 + 密码 + 过期时间）经 safeStorage
- * 加密持久化到 userData/remember.json；登录页挂载时读取并自动回填账号密码，
- * 用户确认后自行点击登录（免输入，非免登录）。
+ * 加密持久化到 userData/remember.json；有效期取安全策略的 rememberDays。
  *
  * 存储内容不含业务数据；Windows 下由 DPAPI 用户级加密；
  * safeStorage 不可用（无系统密钥环）时降级为不启用，不落明文。
@@ -11,9 +10,12 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { app, safeStorage } = require('electron')
+const securityPolicyService = require('./securityPolicyService')
 
-// 有效期（毫秒）：7 天，每次勾选记住我登录成功时重写
-const REMEMBER_MS = 7 * 24 * 60 * 60 * 1000
+// 有效期（毫秒）：按安全策略的 rememberDays 计算，每次勾选记住我登录成功时重写
+function rememberMs() {
+  return securityPolicyService.getPolicy().rememberDays * 24 * 60 * 60 * 1000
+}
 
 function filePath() {
   return path.join(app.getPath('userData'), 'remember.json')
@@ -23,7 +25,7 @@ function filePath() {
 function save(username, password) {
   if (!username || typeof password !== 'string' || !password) return false
   if (!safeStorage.isEncryptionAvailable()) return false
-  const expireAt = Date.now() + REMEMBER_MS
+  const expireAt = Date.now() + rememberMs()
   try {
     fs.writeFileSync(filePath(), safeStorage.encryptString(JSON.stringify({ username, password, expireAt })))
     return true

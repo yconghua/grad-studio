@@ -2,18 +2,21 @@
  * 免密票据服务（本地信任凭证）—— 仅用于「登录后切换账号」路径
  *
  * 设计要点：
- *   - 密码登录成功 / 免密切换成功时签发或刷新（有效期 7 天滚动）；
+ *   - 密码登录成功 / 免密切换成功时签发或刷新（有效期取安全策略 rememberDays）；
  *   - 签名 = HMAC-SHA256(本机随机密钥, username:expireAt)，防本地篡改；
  *   - 密钥与票据存 userData 目录，渲染层不可直接读写，只能经 IPC 调用；
- *   - 不提供吊销：主动退出登录不删票据，唯一失效途径是 7 天到期。
+ *   - 不提供吊销：主动退出登录不删票据，唯一失效途径是到期。
  */
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 const path = require('node:path')
 const { app } = require('electron')
+const securityPolicyService = require('./securityPolicyService')
 
-// 票据有效期：7 天（每次签发 / 免密切换成功都刷新）
-const TICKET_MS = 7 * 24 * 60 * 60 * 1000
+// 票据有效期：按安全策略的 rememberDays 计算，每次签发 / 免密切换成功都刷新
+function ticketMs() {
+  return securityPolicyService.getPolicy().rememberDays * 24 * 60 * 60 * 1000
+}
 
 function keyPath() {
   try {
@@ -102,13 +105,13 @@ function init() {
 function issue(username) {
   if (!secret) init()
   if (!username || typeof username !== 'string') return false
-  const expireAt = Date.now() + TICKET_MS
+  const expireAt = Date.now() + ticketMs()
   tickets[username] = { expireAt, sig: sign(username, expireAt) }
   saveTickets()
   return true
 }
 
-// 校验并刷新：签名 + 有效期都通过则延长 7 天并写盘，返回 true
+// 校验并刷新：签名 + 有效期都通过则按安全策略延长并写盘，返回 true
 function verifyAndRefresh(username) {
   if (!secret) init()
   const t = tickets && tickets[username]
@@ -120,7 +123,7 @@ function verifyAndRefresh(username) {
     return false
   }
   if (!safeEqual(t.sig, sign(username, t.expireAt))) return false
-  t.expireAt = now + TICKET_MS
+  t.expireAt = now + ticketMs()
   t.sig = sign(username, t.expireAt)
   saveTickets()
   return true
@@ -146,4 +149,4 @@ function listValid() {
   return names
 }
 
-module.exports = { init, issue, verifyAndRefresh, status, listValid, TICKET_MS }
+module.exports = { init, issue, verifyAndRefresh, status, listValid }

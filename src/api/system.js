@@ -20,3 +20,9 @@ export function deleteParam(id) {
 export function getIntroduction() {
   return window.api.system.introduction()
 }
+export function getSecurityPolicy() {
+  return window.api.sys.getSecurityPolicy()
+}
+export function updateSecurityPolicy(data = {}) {
+  return window.api.sys.saveSecurityPolicy(data)
+}

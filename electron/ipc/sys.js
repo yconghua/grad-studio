@@ -17,6 +17,7 @@ const connectionService = require('../services/connectionService')
 const dbStatusService = require('../services/dbStatusService')
 const authService = require('../services/authService')
 const systemService = require('../services/systemService')
+const securityPolicyService = require('../services/securityPolicyService')
 const autoLaunchService = require('../services/autoLaunchService')
 // 程序名称单一来源：package.json productName（与 main.js 窗口标题 / 托盘、system:info 同源）
 const appPkg = require('../../package.json')
@@ -74,8 +75,10 @@ function register(ipcMain, deps = {}) {
     let version = ''
     let introduction = ''
     let fontScale = 1
+    let introInfo = null
     try {
       const info = await systemService.getIntroduction()
+      introInfo = info
       if (info && info.name) appName = info.name
       if (info && info.defaultTheme) defaultTheme = info.defaultTheme
       if (info && info.version) version = info.version
@@ -93,7 +96,10 @@ function register(ipcMain, deps = {}) {
       defaultTheme,
       version,
       introduction,
-      fontScale
+      fontScale,
+      adminContactEmail: (introInfo && introInfo.adminContactEmail) || '',
+      adminContactNote: (introInfo && introInfo.adminContactNote) || '',
+      security: securityPolicyService.getPolicy()
     }
   })
 
@@ -139,6 +145,28 @@ function register(ipcMain, deps = {}) {
     return { success: true, code: 0, ...connectionService.list() }
   })
 
+  // 登录安全策略：仅超级管理员可读写
+  ipcMain.handle('sys:security-policy-get', async () => {
+    const user = await authService.getCurrentUser()
+    if (!user) return { success: false, code: 401, message: '未登录，请重新登录' }
+    if (user.role !== 'super_admin') return { success: false, code: 403, message: '无权限：仅超级管理员可查看安全策略' }
+    const data = await securityPolicyService.ensureLoaded()
+    return { success: true, code: 0, message: 'success', data }
+  })
+
+  ipcMain.handle('sys:security-policy-save', async (_evt, payload) => {
+    const user = await authService.getCurrentUser()
+    if (!user) return { success: false, code: 401, message: '未登录，请重新登录' }
+    if (user.role !== 'super_admin') return { success: false, code: 403, message: '无权限：仅超级管理员可修改安全策略' }
+    try {
+      const data = await securityPolicyService.savePolicy(payload || {})
+      return { success: true, code: 0, message: 'success', data }
+    } catch (err) {
+      console.error('[sys:security-policy-save] 保存失败:', err)
+      return { success: false, code: err && err.code ? err.code : 500, message: (err && err.message) || '保存失败' }
+    }
+  })
+
   // 切换当前生效连接。仅登录页（未登录）配置数据库时可用。
   // 成功后立即触发一次探测：托盘菜单 / 登录页状态不等下一个 5s 周期即更新
   ipcMain.handle('sys:switch-db', async (_evt, payload) => {
@@ -147,7 +175,10 @@ function register(ipcMain, deps = {}) {
     }
     try {
       const res = await connectionService.switchConnection(payload && payload.id)
-      if (res && res.success) dbStatusService.refresh()
+      if (res && res.success) {
+        await securityPolicyService.load()
+        dbStatusService.refresh()
+      }
       return res
     } catch (err) {
       console.error('[sys:switch-db] 未预期异常:', err)

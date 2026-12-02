@@ -5,15 +5,15 @@
  * 规则：
  *   - 4 位字符，排除易混淆字形（0/O、1/I/L），大小写不敏感；
  *   - 5 分钟过期，一次一码（校验通过即作废）；
- *   - 连续登录失败 ≥3 次后强制要求验证码（自适应防爆破）。
+ *   - 连续登录失败达到安全策略阈值后强制要求验证码（自适应防爆破）。
  */
 const crypto = require('node:crypto')
+const securityPolicyService = require('./securityPolicyService')
 
 // 可读字符集：排除易混淆的 0/O、1/I/L
 const CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const CODE_LENGTH = 4
 const TTL_MS = 5 * 60 * 1000
-const FAIL_THRESHOLD = 3
 
 // captchaId -> { code, expiresAt }
 const store = new Map()
@@ -95,7 +95,7 @@ function verify(captchaId, code) {
 
 // 连续失败次数 >= 阈值时要求验证码（自适应策略：正常用户前几次不被打扰）
 function shouldRequireCaptcha() {
-  return failCount >= FAIL_THRESHOLD
+  return failCount >= securityPolicyService.getPolicy().captchaThreshold
 }
 
 function recordFailure() {

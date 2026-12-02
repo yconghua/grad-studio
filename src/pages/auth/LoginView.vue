@@ -131,6 +131,7 @@
               <div class="warn-body">
                 <p class="warn-text">{{ errorMsg }}</p>
                 <p class="warn-sub">管理员邮箱：{{ adminContactEmail }}</p>
+                <p v-if="adminContactNote" class="warn-sub">{{ adminContactNote }}</p>
                 <button type="button" class="warn-action" @click="showAdminContact = true">查看联系方式</button>
               </div>
             </div>
@@ -216,6 +217,7 @@
         </div>
         <div class="privacy-body">
           <p class="contact-line">管理员联系方式：{{ adminContactEmail }}</p>
+          <p v-if="adminContactNote" class="contact-note">{{ adminContactNote }}</p>
           <p class="pwd-lead">账号从未修改过密码时，可直接用对应角色的默认密码登录：</p>
           <div class="pwd-list">
             <div v-for="item in defaultPasswords" :key="item.role" class="pwd-row">
@@ -250,7 +252,7 @@
           <h3>使用帮助</h3>
           <button type="button" class="privacy-close" @click="showHelp = false" aria-label="关闭">×</button>
         </div>
-        <div class="privacy-body help-body">{{ HELP_CONTENT }}</div>
+        <div class="privacy-body help-body">{{ helpContent }}</div>
       </div>
     </div>
 
@@ -300,13 +302,14 @@ import ParticleBackground from '../../components/particles/ParticleBackground.vu
 import AppTitleBar from '../../components/layout/AppTitleBar.vue'
 import logoUrl from '../../assets/logo.ico'
 
-// 使用帮助手册（内置文本，随版本更新）
-const HELP_CONTENT = `【快速上手】
+// 使用帮助手册（内置文本，登录安全参数按超管配置动态展示）
+const helpContent = computed(() => `【快速上手】
 1. 首次使用：先配置数据库连接。点击登录卡片右上角的数据库状态指示（圆点+文字），在「数据库配置」中填写主机、端口、库名与账号密码；连接成功后即可登录。
 2. 默认账号由管理员创建；首次登录后按提示修改初始密码。
 
 【登录方式】
-· 账号登录：输入账号与密码（区分大小写），连续失败 3 次后需输入图形验证码；连续失败 5 次该账号锁定 5 分钟。
+· 账号登录：输入账号与密码（区分大小写），连续失败 ${loginPolicy.value.captchaThreshold} 次后需输入图形验证码；连续失败 ${loginPolicy.value.maxFailures} 次该账号锁定 ${loginPolicy.value.lockMinutes} 分钟。
+· 记住我：勾选后在本机加密保存账号密码 ${loginPolicy.value.rememberDays} 天，公共电脑请勿勾选。
 · 扫码登录：需要手机与电脑处于同一网络（同一 WiFi，或电脑连手机热点后用另一台手机扫码）。如手机打不开二维码，可在二维码下方切换网络地址。
 
 【常用快捷键】
@@ -316,7 +319,7 @@ const HELP_CONTENT = `【快速上手】
 · 数据库连不上：检查 MySQL 是否已启动、账号密码与库名是否正确，点击数据库状态指示查看连接信息。
 · 扫码手机打不开二维码：确认手机与电脑同一网络。
 · 忘记密码：点击登录卡片下方「忘记密码」查看各角色默认密码与管理员联系方式；默认密码仅适用于未改密的账号，已改密的账号需由管理员重置。
-· 账号被锁定：连续失败 5 次触发锁定，5 分钟后自动解锁，无需联系管理员。`
+· 账号被锁定：连续失败 ${loginPolicy.value.maxFailures} 次触发锁定，${loginPolicy.value.lockMinutes} 分钟后自动解锁，无需联系管理员。`)
 
 const { setSession } = useSession()
 const { recordLogin } = useAccountHistory()
@@ -329,8 +332,11 @@ const password = ref('')
 const errorMsg = ref('')
 // 提示类型：error 红色错误；disabled 橙色停用警示（附管理员联系方式）
 const errorKind = ref('error')
-// 停用提示中展示的管理员邮箱，与忘记密码弹窗保持一致
-const adminContactEmail = '12312341234@qq.com'
+// 停用提示中展示的管理员联系方式，与忘记密码弹窗保持一致
+const adminContactEmail = ref('12312341234@qq.com')
+const adminContactNote = ref('工作日 9:00–18:00 回复')
+// 登录安全策略：登录页提示与帮助文案按超管配置展示
+const loginPolicy = ref({ maxFailures: 5, lockMinutes: 5, captchaThreshold: 3, rememberDays: 7 })
 const loading = ref(false)
 // 数据库连接状态：未连接时禁用登录表单（横幅提示 + 输入/按钮灰置），主进程探测恢复后自动解锁
 const dbConnected = ref(true)
@@ -355,7 +361,7 @@ const captchaSvg = ref('')
 // 协议确认：默认不勾选，未勾选时拦截登录（账号 / 扫码两个 Tab 共用）
 const agreed = ref(false)
 const agreementType = ref('')
-// 记住我：登录成功勾选则加密保存账号密码（7 天有效），登录页挂载时自动回填免输入
+// 记住我：登录成功勾选则加密保存账号密码（有效期取安全策略），登录页挂载时自动回填免输入
 const rememberMe = ref(true)
 
 // 登录方式：account 账号登录 / scan 扫码登录
@@ -674,7 +680,7 @@ async function onSubmit() {
         loading.value = false
         return
       }
-      // 记住我：勾选则加密保存（重写 7 天有效期），未勾选则清除旧记录
+      // 记住我：勾选则加密保存（按安全策略重写有效期），未勾选则清除旧记录
       if (rememberMe.value) {
         remember({ username: username.value, password: password.value }).catch(() => {})
       } else {
@@ -710,8 +716,10 @@ async function onSubmit() {
         return
       }
       if (res.data.lock && res.data.lock.failures > 0) {
-        const left = 5 - res.data.lock.failures
-        errorMsg.value = `${res.message || '账号或密码错误'}（连续失败 5 次账号将锁定 5 分钟，还可尝试 ${left} 次）`
+        const left = Math.max(0, loginPolicy.value.maxFailures - res.data.lock.failures)
+        errorMsg.value =
+          `${res.message || '账号或密码错误'}（连续失败 ${loginPolicy.value.maxFailures} 次账号将锁定 ` +
+          `${loginPolicy.value.lockMinutes} 分钟，还可尝试 ${left} 次）`
         loading.value = false
         return
       }
@@ -731,9 +739,12 @@ async function loadVersion() {
     const res = await getPublicInfo()
     if (res && res.success) {
       version.value = res.version || ''
+      if (res.adminContactEmail) adminContactEmail.value = res.adminContactEmail
+      if (res.adminContactNote) adminContactNote.value = res.adminContactNote
+      if (res.security) Object.assign(loginPolicy.value, res.security)
     }
   } catch (e) {
-    // 获取失败时保持空版本号
+    // 获取失败时保持空版本号与默认策略
   }
 }
 
@@ -1623,6 +1634,11 @@ async function onDeleteConfirmed(id) {
 /* 忘记密码弹窗：默认密码清单 */
 .contact-line {
   margin: 0 0 12px;
+}
+.contact-note {
+  margin: -6px 0 12px;
+  font-size: 12.5px;
+  color: var(--muted);
 }
 .pwd-lead {
   margin: 0 0 8px;

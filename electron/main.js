@@ -24,6 +24,7 @@ const appPkg = require('../package.json')
 const PROGRAM_NAME = (appPkg.build && appPkg.build.productName) || appPkg.name
 // 连接服务：启动时调用 init() 加载连接清单并注入连接池
 const connectionService = require('./services/connectionService')
+const securityPolicyService = require('./services/securityPolicyService')
 // 免密票据服务：启动时初始化密钥与票据（登录后切换账号用）
 const ticketService = require('./services/ticketService')
 // 任务定时扫描：到期/逾期/待验收超时提醒（应用 ready 后启动）
@@ -293,6 +294,8 @@ if (!gotTheLock) {
     // 会先同步等待升级迁移全部执行完再返回——之后的调度器与窗口首个查询
     // 一定发生在迁移完成之后，避免新表尚未建立时查询报错
     await connectionService.init()
+    // 加载登录安全策略（锁定次数 / 时长 / 验证码阈值 / 免密天数）
+    await securityPolicyService.load()
     // 初始化免密票据服务（加载本机密钥与票据表）
     ticketService.init()
     // 注册全部 IPC 路由（auth: / sys: 等），渲染层即可通信；登录态变化时重建托盘菜单

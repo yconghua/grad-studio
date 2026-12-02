@@ -304,6 +304,8 @@ contextBridge.exposeInMainWorld('api', {
   sys: {
     info: createInvoke('sys:info'),
     getPublicInfo: createInvoke('sys:get-public-info'),
+    getSecurityPolicy: createInvoke('sys:security-policy-get'),
+    saveSecurityPolicy: createInvoke('sys:security-policy-save'),
     dbInfo: createInvoke('sys:db-info'),
     dbStatus: createInvoke('sys:db-status'),
     tablesInfo: createInvoke('sys:tables-info'),

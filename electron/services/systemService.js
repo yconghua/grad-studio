@@ -11,6 +11,7 @@ const os = require('node:os')
 const { app } = require('electron')
 const { getActiveConfig, acquireConn } = require('../db/connection')
 const systemConfigRepository = require('../db/repositories/systemConfigRepository')
+const securityPolicyService = require('./securityPolicyService')
 const ApiError = require('./apiError')
 const appPkg = require('../../package.json')
 
@@ -25,6 +26,94 @@ const VALID_THEMES = ['light', 'dark', 'system']
 // 全局默认字号：0.9 / 1 / 1.125 / 1.25（system_configs 参数缺失或值非法时回退 1）
 const DEFAULT_FONT_SCALE = 1
 const VALID_FONT_SCALES = [0.9, 1, 1.125, 1.25]
+
+// 管理员联系方式默认值（system_configs 未配置时使用）
+const DEFAULT_ADMIN_CONTACT_EMAIL = '12312341234@qq.com'
+const DEFAULT_ADMIN_CONTACT_NOTE = '工作日 9:00–18:00 回复'
+
+// 系统简介默认内容：数据库未配置 system.intro_sections 时展示
+const DEFAULT_INTRO_SECTIONS = {
+  positioning:
+    '面向高校课题组的协作与管理平台，围绕成员、周报、会议、任务、成果与学术记录，提供从日常协作到过程留痕的一体化支持。',
+  features: [
+    { title: '用户与课题组', desc: '按角色管理用户、课题组与师生关系，支持批量导入与账号状态控制。' },
+    { title: '周报管理', desc: '学生按周提交，导师批阅评分，课题组管理员查看提交率、未交名单并一键催办。' },
+    { title: '会议记录', desc: '发起会议、记录参会人与纪要，按课题组归档检索。' },
+    { title: '任务协作', desc: '任务分配、进展提交与验收，逾期与待验收自动提醒。' },
+    { title: '科研成果', desc: '论文、专利、项目等成果登记、审核与统计。' },
+    { title: '学术记录', desc: '学术活动、讲座与学业节点记录，形成个人与课题组档案。' },
+    { title: '工具箱', desc: '期刊查询、学术模板等常用工具集中入口。' },
+    { title: '消息通知', desc: '站内通知、待办提醒与桌面通知，重要事项不遗漏。' }
+  ],
+  roles: [
+    { role: '超级管理员', scope: '系统配置、用户与课题组管理、数据备份、日志诊断' },
+    { role: '课题组管理员', scope: '本组成员、师生关系、周报统计、会议与公告管理' },
+    { role: '导师', scope: '名下学生周报批阅、任务验收、成果与学术记录审核' },
+    { role: '学生', scope: '提交周报、接收任务与会议通知、登记成果与学术记录' }
+  ],
+  tips: [
+    '首次登录请按提示修改初始密码。',
+    '周报请在每周截止时间前提交，逾期会计入未交统计。',
+    '会议结束后及时补全纪要，便于后续检索。',
+    '重要数据建议由超级管理员定期导出备份。'
+  ],
+  support: {
+    email: DEFAULT_ADMIN_CONTACT_EMAIL,
+    note: DEFAULT_ADMIN_CONTACT_NOTE
+  }
+}
+
+function cloneIntroSections() {
+  return JSON.parse(JSON.stringify(DEFAULT_INTRO_SECTIONS))
+}
+
+// 合并数据库配置与默认结构：字段缺失、类型不符时逐项回退
+function normalizeIntroSections(raw) {
+  const fallback = cloneIntroSections()
+  let parsed = null
+  if (raw) {
+    try {
+      parsed = JSON.parse(String(raw))
+    } catch (e) {
+      parsed = null
+    }
+  }
+  if (!parsed || typeof parsed !== 'object') return fallback
+
+  const out = fallback
+  if (typeof parsed.positioning === 'string' && parsed.positioning.trim()) {
+    out.positioning = parsed.positioning.trim()
+  }
+  if (Array.isArray(parsed.features)) {
+    const features = parsed.features
+      .map((item) => ({
+        title: String((item && item.title) || '').trim(),
+        desc: String((item && item.desc) || '').trim()
+      }))
+      .filter((item) => item.title)
+    if (features.length) out.features = features
+  }
+  if (Array.isArray(parsed.roles)) {
+    const roles = parsed.roles
+      .map((item) => ({
+        role: String((item && item.role) || '').trim(),
+        scope: String((item && item.scope) || '').trim()
+      }))
+      .filter((item) => item.role)
+    if (roles.length) out.roles = roles
+  }
+  if (Array.isArray(parsed.tips)) {
+    const tips = parsed.tips.map((t) => String(t || '').trim()).filter(Boolean)
+    if (tips.length) out.tips = tips
+  }
+  if (parsed.support && typeof parsed.support === 'object') {
+    const email = String(parsed.support.email || '').trim()
+    const note = String(parsed.support.note || '').trim()
+    if (email) out.support.email = email
+    if (note) out.support.note = note
+  }
+  return out
+}
 
 // 本地时间格式化（YYYY-MM-DD HH:mm:ss）
 function formatDate(ts) {
@@ -63,6 +152,11 @@ function normalizeParamValue(type, raw) {
     return value
   }
   return value
+}
+
+// 安全策略参数被系统参数表直接改动时，让策略缓存异步重载
+function refreshSecurityPolicyIfNeeded(key) {
+  if (String(key || '').startsWith('security.')) securityPolicyService.invalidate()
 }
 
 // 行转 DTO（字段名转驼峰）
@@ -176,6 +270,7 @@ async function createParam({ configKey, configValue, configType, description } =
     config_type: type,
     description: description && String(description).trim() ? String(description).trim() : null
   })
+  refreshSecurityPolicyIfNeeded(key)
   const row = await systemConfigRepository.findById(id)
   return toParamDto(row)
 }
@@ -211,6 +306,7 @@ async function updateParam(id, { configKey, configValue, configType, description
   }
 
   await systemConfigRepository.updateById(idNum, data)
+  refreshSecurityPolicyIfNeeded(data.config_key || row.config_key)
   const updated = await systemConfigRepository.findById(idNum)
   return toParamDto(updated)
 }
@@ -222,23 +318,32 @@ async function deleteParam(id) {
   const row = await systemConfigRepository.findById(Number(id))
   if (!row) throw new ApiError('系统参数不存在', 404)
   await systemConfigRepository.deleteById(Number(id))
+  refreshSecurityPolicyIfNeeded(row.config_key)
   return true
 }
 
 /**
- * 系统简介（所有角色）：返回系统名称、版本、简介、默认主题、全局默认字号
+ * 系统简介（所有角色）：返回系统名称、版本、简介、默认主题、全局默认字号、
+ * 管理员联系方式与结构化简介内容。
  */
 async function getIntroduction() {
   let name = DEFAULT_APP_NAME
   let introduction = ''
   let defaultTheme = DEFAULT_THEME
   let fontScale = DEFAULT_FONT_SCALE
+  let contactEmail = DEFAULT_ADMIN_CONTACT_EMAIL
+  let contactNote = DEFAULT_ADMIN_CONTACT_NOTE
+  let sections = cloneIntroSections()
+  let hasStoredSections = false
   try {
-    const [nameRow, introRow, themeRow, fontRow] = await Promise.all([
+    const [nameRow, introRow, themeRow, fontRow, sectionsRow, contactRow, contactNoteRow] = await Promise.all([
       systemConfigRepository.findByKey('system.name'),
       systemConfigRepository.findByKey('system.introduction'),
       systemConfigRepository.findByKey('system.theme'),
-      systemConfigRepository.findByKey('system.font_scale')
+      systemConfigRepository.findByKey('system.font_scale'),
+      systemConfigRepository.findByKey('system.intro_sections'),
+      systemConfigRepository.findByKey('system.admin_contact_email'),
+      systemConfigRepository.findByKey('system.admin_contact_note')
     ])
     if (nameRow && nameRow.config_value && String(nameRow.config_value).trim()) {
       name = String(nameRow.config_value).trim()
@@ -250,10 +355,35 @@ async function getIntroduction() {
     if (fontRow && VALID_FONT_SCALES.includes(Number(fontRow.config_value))) {
       fontScale = Number(fontRow.config_value)
     }
+    if (sectionsRow && sectionsRow.config_value) {
+      sections = normalizeIntroSections(sectionsRow.config_value)
+      hasStoredSections = true
+    }
+    if (contactRow && contactRow.config_value != null) {
+      contactEmail = String(contactRow.config_value).trim() || DEFAULT_ADMIN_CONTACT_EMAIL
+    }
+    if (contactNoteRow && contactNoteRow.config_value != null) {
+      contactNote = String(contactNoteRow.config_value).trim()
+    }
   } catch (e) {
     // 数据库未连接 / 表不存在时回退默认值
   }
-  return { name, version: appPkg.version, introduction, defaultTheme, fontScale }
+  // 未配置结构化简介时，沿用旧 system.introduction，避免历史简介内容丢失
+  if (!hasStoredSections && introduction && introduction.trim()) {
+    sections.positioning = introduction.trim()
+  }
+  sections.support.email = contactEmail || DEFAULT_ADMIN_CONTACT_EMAIL
+  sections.support.note = contactNote
+  return {
+    name,
+    version: appPkg.version,
+    introduction,
+    defaultTheme,
+    fontScale,
+    adminContactEmail: contactEmail,
+    adminContactNote: contactNote,
+    sections
+  }
 }
 
 module.exports = {
