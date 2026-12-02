@@ -1,27 +1,20 @@
 /**
- * v-resizable-columns 通用指令：让表格表头支持左右拖动调整列宽。
+ * v-resizable-columns 通用指令：表头拖动调整列宽。
  *
  * 用法：
  *   <table v-resizable-columns class="tbl">...</table>
- *   可选配置：v-resizable-columns="{ min: 48, minByIndex: { 9: 184 }, shareKey: 'task-overview' }"
+ *   可选配置：v-resizable-columns="{ min: 48, minByIndex: { 10: 184 }, shareKey: 'task-overview' }"
  *     - min: 全局最小列宽（默认 48）
- *     - minByIndex: 按列索引指定最小列宽（如操作列保底，防止按钮被挤压）
- *     - shareKey: 同 key 的多张表格共享同一套列宽（估算取最大、拖拽同步、存档共享），
- *       用于"一组数据拆成多张表"的页面（如任务总览按课题组分表）
+ *     - minByIndex: 按列索引指定最小列宽（操作列、复选框列等）
+ *     - shareKey: 同 key 的多张表格共享同一套列宽比例
  *
- * 行为：
- *   - 自动切 table-layout: fixed；
- *   - 初始列宽按「表头 + 各行内容」字符宽度估算（含按钮/输入框等控件宽度），
- *     单元格 max-width（.ellipsis 类或内联样式）作为该列内容宽度上限，长文本列据此收敛不撑宽；
- *     估算完成后以 !important 释放单元格 max-width，渲染时内容随列宽显示（省略号跟随列宽）；
- *   - 数据行异步渲染后（MutationObserver 监测 tbody）自动重算一次，此后持续清理新渲染行的
- *     max-width 约束，并重测操作列（含按钮组 .ops 的列以 scrollWidth 实测完整显示宽度，只扩不缩）；
- *   - 表头右缘注入拖拽手柄，拖动实时改列宽；表格默认铺满容器宽度（width: 100%），
- *     列宽总和不足容器时由 fixed 布局自动拉伸填满，用户拖拽调整的是各列分配比例
- *     （列宽总和超出容器时同样由 fixed 布局按比例压缩）；
- *   - 列宽持久化到 localStorage（普通模式按 路由 hash + 页面内表格序号，shareKey 模式按 shareKey），
- *     下次进入恢复，有存档时以存档宽度为准（用户拖拽过的列不再被估算覆盖）；
- *   - 卸载时断开观察器、退出共享组并清理拖拽监听。
+ * 列宽模型：
+ *   - 每列宽度以占容器宽度的比例保存，渲染时按容器当前宽度换算成像素；
+ *   - 拖动第 i 列时，增量从相邻列扣除（先右后左），各列扣到 min 即停，
+ *     总宽恒等于容器宽度，表格不会撑出横向滚动条；
+ *   - min 只参与计算，不写成 th 的 min-width，fixed 布局下内容超长省略号截断；
+ *   - 初始宽度按表头与行内容估算后归一化到容器宽度；行数据异步渲染后只重测操作列；
+ *   - 比例持久化到 localStorage（v2 格式），窗口尺寸变化时按比例重算。
  */
 
 // 估算文本渲染宽度：中文/全角按 14px，ASCII/半角按 7px（12px 字号下约值）
@@ -99,19 +92,29 @@ function opsColumnWidth(el, colIndex) {
   return maxW
 }
 
+// 表格存档 key：路由 + 页面内表格序号（渲染顺序在挂载时确定）
 function tableKey(table) {
   const routePart = String(window.location.hash || window.location.pathname).replace(/[^\w\u4e00-\u9fa5-]/g, '_')
   const index = Array.prototype.indexOf.call(document.querySelectorAll('[data-rc-table]'), table)
-  return `rc-cols-${routePart}-${index}`
+  return `rc-cols-v2-${routePart}-${index}`
 }
 
-// 共享组：shareKey -> { tables, widths, key }，同 key 表格共用一套列宽
+// 共享组：shareKey -> { tables, ratios, key }
 const shareGroups = new Map()
 function getShareGroup(key) {
   if (!shareGroups.has(key)) {
-    shareGroups.set(key, { tables: new Set(), widths: null, key: `rc-cols-shared-${key}` })
+    shareGroups.set(key, { tables: new Set(), ratios: null, mapKey: key, key: `rc-cols-v2-shared-${key}` })
   }
   return shareGroups.get(key)
+}
+
+function toPositiveRatios(list, length) {
+  if (!Array.isArray(list) || list.length !== length) return null
+  const nums = list.map(Number)
+  if (nums.some((n) => !Number.isFinite(n) || n <= 0)) return null
+  const total = nums.reduce((a, b) => a + b, 0)
+  if (total <= 0) return null
+  return nums.map((n) => n / total)
 }
 
 function mounted(el, binding) {
@@ -123,52 +126,199 @@ function mounted(el, binding) {
 
   el.setAttribute('data-rc-table', '')
   el.style.tableLayout = 'fixed'
-
-  // 列最小宽度：minByIndex 优先，否则用全局 min
-  const minOf = (i) => (minByIndex[i] != null ? Number(minByIndex[i]) : minDefault)
+  el.style.width = '100%'
 
   const share = config.shareKey ? getShareGroup(config.shareKey) : null
   el._rcShare = share
   if (share) share.tables.add(el)
 
-  // 按当前 DOM 计算本表各列宽度（行数据未渲染时只按表头估算）
-  function estimateWidths() {
-    const rows = Array.from(el.querySelectorAll(':scope > tbody > tr'))
-    const tdsOf = (i) => rows.map((r) => r.children[i]).filter((td) => td)
-    return ths.map((th, i) => {
-      const tds = tdsOf(i)
-      // 读取列内容宽度上限后释放 max-width：估算按上限收敛，渲染内容随列宽显示
-      const limits = tds.map(readLimitAndRelease)
-      let base = Math.max(estimateColumnWidth(th, tds, limits), minOf(i))
-      // 操作列以实测按钮组完整宽度兜底（行渲染后的首次重算即生效）
-      if (tds.length && isOpsColumn(tds)) {
-        base = Math.max(base, opsColumnWidth(el, i))
+  const count = ths.length
+  const minArr = ths.map((_, i) => Number(minByIndex[i] != null ? minByIndex[i] : minDefault))
+  let widths = new Array(count).fill(0)
+  let ratios = new Array(count).fill(1 / count)
+  let userAdjusted = false
+  let initialized = false
+
+  const wrap = el.parentElement || el
+  // 以表格自身内容宽度为准（不含边框），列宽合计与之相等才不会撑出 1~2px 的横向滚动条
+  const wrapWidth = () => Math.max(0, el.clientWidth || wrap.clientWidth || 0)
+
+  // 列宽合计归一化到容器宽度；lockIndex 列保持目标值，只调整其余列
+  function fit(list, W, lockIndex) {
+    const total = list.reduce((a, b) => a + b, 0)
+    if (Math.abs(total - W) >= 0.5) {
+      if (total < W) {
+        let poolTotal = 0
+        for (let i = 0; i < count; i++) {
+          if (i !== lockIndex) poolTotal += Math.max(list[i], 1)
+        }
+        if (poolTotal > 0) {
+          const extra = W - total
+          for (let i = 0; i < count; i++) {
+            if (i === lockIndex) continue
+            list[i] += extra * (Math.max(list[i], 1) / poolTotal)
+          }
+        }
+      } else {
+        let need = total - W
+        for (let pass = 0; pass < 2 && need > 0.5; pass++) {
+          let slackTotal = 0
+          for (let i = 0; i < count; i++) {
+            if (i === lockIndex) continue
+            slackTotal += Math.max(0, list[i] - minArr[i])
+          }
+          if (slackTotal <= 0.5) break
+          const take = Math.min(need, slackTotal)
+          for (let i = 0; i < count; i++) {
+            if (i === lockIndex) continue
+            const slack = Math.max(0, list[i] - minArr[i])
+            if (slack <= 0) continue
+            list[i] = Math.max(minArr[i], list[i] - (take * slack) / slackTotal)
+          }
+          need = list.reduce((a, b) => a + b, 0) - W
+        }
       }
-      return { base, min: minOf(i) }
+    }
+    return roundToPixels(list, W, lockIndex)
+  }
+
+  // 取整后补齐 1px 差额；差额优先分摊到非锁定列
+  function roundToPixels(list, W, lockIndex) {
+    const out = list.map((w) => Math.max(0, Math.floor(w)))
+    // 目标总宽向下取整：避免小数宽度导致合计比表格可用宽度多出不到 1px 而触发滚动条
+    let diff = Math.floor(W) - out.reduce((a, b) => a + b, 0)
+    if (diff === 0) return out
+    const step = diff > 0 ? 1 : -1
+    let guard = 0
+    while (diff !== 0 && guard < 2000) {
+      let changed = false
+      for (let i = 0; i < count && diff !== 0; i++) {
+        if (i === lockIndex) continue
+        if (step < 0 && out[i] <= minArr[i]) continue
+        out[i] += step
+        diff -= step
+        changed = true
+      }
+      if (!changed) break
+      guard++
+    }
+    return out
+  }
+
+  // 按当前行内容估算自然宽度；操作列以实测按钮宽度抬高下限
+  function measureEstimates() {
+    const rows = Array.from(el.querySelectorAll(':scope > tbody > tr'))
+    return ths.map((th, i) => {
+      const tds = rows.map((r) => r.children[i]).filter((td) => td)
+      const limits = tds.map(readLimitAndRelease)
+      let base = Math.max(estimateColumnWidth(th, tds, limits), minArr[i])
+      if (tds.length && isOpsColumn(tds)) {
+        const measured = opsColumnWidth(el, i)
+        if (measured > minArr[i]) minArr[i] = measured
+        base = Math.max(base, measured)
+      }
+      return base
     })
   }
 
-  // 把一组宽度应用到本表 th；表格总宽由 CSS（width: fit-content; max-width: 100%）自适应
-  function setWidths(widths) {
+  function paint() {
     ths.forEach((th, i) => {
       th.style.position = 'relative'
-      th.style.width = `${widths[i].base}px`
-      th.style.minWidth = `${widths[i].base}px`
+      th.style.width = `${widths[i]}px`
+      th.style.minWidth = ''
     })
   }
 
-  // 应用本表估算到共享组，并刷新组内其余表格的列宽
-  function syncShare(widths) {
+  function saveRatios() {
+    try {
+      localStorage.setItem(key, JSON.stringify({ v: 2, ratios }))
+    } catch (e) {
+      // 隐私模式等写入失败时静默
+    }
+  }
+
+  function syncShare() {
     if (!share) return
+    share.ratios = ratios.slice()
     share.tables.forEach((t) => {
-      if (t === el) return
-      const otherThs = t.querySelectorAll(':scope > thead > tr > th')
-      otherThs.forEach((th, i) => {
-        if (i >= widths.length) return
-        th.style.width = `${widths[i].base}px`
-        th.style.minWidth = `${widths[i].base}px`
-      })
+      if (t !== el && typeof t._rcApplyRatios === 'function') t._rcApplyRatios(ratios)
     })
+  }
+
+  function setWidths(next, W) {
+    widths = next
+    ratios = next.map((w) => w / W)
+    paint()
+  }
+
+  // 按比例重算像素宽度；容器宽度变化时只走这里，不重新估算内容
+  function recompute() {
+    const W = wrapWidth()
+    if (W <= 0) return false
+    widths = fit(
+      ratios.map((r) => r * W),
+      W,
+      -1
+    )
+    paint()
+    return true
+  }
+
+  // 首次估算：内容宽度归一化到容器宽度
+  function applyEstimate() {
+    const W = wrapWidth()
+    if (W <= 0) return false
+    const natural = measureEstimates()
+    const next = fit(natural, W, -1)
+    setWidths(next, W)
+    if (share) share.ratios = ratios.slice()
+    return true
+  }
+
+  // 读取存档（v2 比例）；旧版像素数组直接忽略
+  function readSaved(targetKey) {
+    try {
+      const raw = localStorage.getItem(targetKey)
+      if (!raw) return null
+      const parsed = JSON.parse(raw)
+      if (!parsed || parsed.v !== 2) return null
+      return toPositiveRatios(parsed.ratios, count)
+    } catch (e) {
+      return null
+    }
+  }
+
+  let key = share ? share.key : tableKey(el)
+  // 清理同位置的旧版像素存档，避免与新格式混淆
+  const legacyKey = key.replace('rc-cols-v2-', 'rc-cols-')
+  if (legacyKey !== key) {
+    try {
+      localStorage.removeItem(legacyKey)
+    } catch (e) {
+      // 清理失败不影响主流程
+    }
+  }
+
+  const saved = readSaved(key)
+  if (saved) {
+    ratios = saved
+    userAdjusted = true
+    recompute()
+    if (share) share.ratios = ratios.slice()
+  } else if (share && share.ratios) {
+    ratios = share.ratios.slice()
+    recompute()
+  } else if (!applyEstimate() && share && !share.ratios) {
+    // 容器暂不可见（宽度 0）：等 ResizeObserver 首次回调再估算
+  }
+
+  // 外部（共享组其他表格）同步比例
+  el._rcApplyRatios = (next) => {
+    if (!Array.isArray(next) || next.length !== count) return
+    const safe = toPositiveRatios(next, count)
+    if (!safe) return
+    ratios = safe
+    recompute()
   }
 
   // 清理 tbody 内所有 td 的 max-width 约束（翻页/搜索后新渲染的行会带回内联 max-width）
@@ -178,73 +328,35 @@ function mounted(el, binding) {
     )
   }
 
-  // 行增删/翻页后重测操作列：按钮完整显示优先，只扩不缩（尊重用户拖拽/存档的更宽值）
+  // 行增删/翻页后重测操作列：按钮完整显示优先，抬高下限并重新分配其余列
   function refreshOpsWidth() {
-    const { widths, key } = applied
+    const W = wrapWidth()
+    if (W <= 0) return
+    let changed = false
     ths.forEach((th, i) => {
       const tds = Array.from(el.querySelectorAll(':scope > tbody > tr'))
         .map((r) => r.children[i])
         .filter((td) => td)
       if (!tds.length || !isOpsColumn(tds)) return
       const measured = opsColumnWidth(el, i)
-      if (measured <= widths[i].base) return
-      widths[i].base = measured
-      if (share) share.widths[i] = measured
-      th.style.width = `${measured}px`
-      th.style.minWidth = `${measured}px`
-      setWidths(widths)
-      syncShare(widths)
-      try {
-        localStorage.setItem(key, JSON.stringify(widths.map((c) => c.base)))
-      } catch {
-        // 写入失败（隐私模式等）静默
+      if (measured > minArr[i] + 0.5) {
+        minArr[i] = measured
+        changed = true
+      }
+      if (measured > widths[i] + 0.5) {
+        widths[i] = measured
+        changed = true
       }
     })
+    if (!changed) return
+    widths = fit(widths, W, -1)
+    ratios = widths.map((w) => w / W)
+    paint()
+    saveRatios()
+    syncShare()
   }
 
-  // 计算并应用最终列宽：本表估算 →（共享组取全组最大）→ 存档恢复
-  function applyWidths() {
-    const self = estimateWidths()
-    let widths = self
-    let key = tableKey(el)
-
-    if (share) {
-      if (!share.widths) {
-        share.widths = self.map((c) => c.base)
-      } else {
-        self.forEach((c, i) => {
-          if (i < share.widths.length) share.widths[i] = Math.max(share.widths[i], c.base)
-        })
-      }
-      widths = share.widths.map((w, i) => ({ base: w, min: minOf(i) }))
-      key = share.key
-    }
-
-    // 有本地存档时以存档为准（用户拖过的宽度优先于估算）
-    let saved = null
-    try {
-      saved = JSON.parse(localStorage.getItem(key) || 'null')
-    } catch {
-      saved = null
-    }
-    if (Array.isArray(saved) && saved.length === widths.length) {
-      saved.forEach((w, i) => {
-        const v = Number(w)
-        if (Number.isFinite(v)) widths[i].base = Math.max(widths[i].min, Math.min(500, Math.round(v)))
-      })
-      if (share) share.widths = widths.map((c) => c.base)
-    }
-
-    setWidths(widths)
-    syncShare(widths)
-    return { widths, key }
-  }
-
-  let applied = applyWidths()
-  let initialized = false
-
-  // 监听 tbody：首轮行渲染后重算一次初始宽度（接口返回后 v-for 才生成行），
-  // 此后持续清理新渲染行的 max-width 约束并重测操作列，宽度由用户拖拽控制
+  // 监听 tbody：首轮行渲染后按行内容重估一次；此后只维护操作列与 max-width
   const tbody = el.querySelector('tbody')
   let observer = null
   if (tbody) {
@@ -257,47 +369,73 @@ function mounted(el, binding) {
       }
       initialized = true
       requestAnimationFrame(() => {
-        applied = applyWidths()
-        attachResizers()
+        if (!userAdjusted) {
+          applyEstimate()
+          if (share) share.ratios = ratios.slice()
+        } else {
+          releaseTdLimits()
+          refreshOpsWidth()
+        }
       })
     })
     observer.observe(tbody, { childList: true })
     el._rcObserver = observer
   }
 
+  // 容器尺寸变化：按已保存比例重算像素宽度
+  let resizeObserver = null
+  if (typeof ResizeObserver !== 'undefined') {
+    let lastWidth = wrapWidth()
+    resizeObserver = new ResizeObserver(() => {
+      const W = wrapWidth()
+      if (W <= 0 || Math.abs(W - lastWidth) < 0.5) return
+      lastWidth = W
+      if (!recompute() && !applyEstimate()) return
+    })
+    resizeObserver.observe(wrap)
+    el._rcResizeObserver = resizeObserver
+  }
+
   function attachResizers() {
     ths.forEach((th, i) => {
-      // 防止重复注入手柄（重算后 th 不变，但防御性清理）
       if (th.querySelector('.rc-resizer')) return
       const rz = document.createElement('span')
       rz.className = 'rc-resizer'
       th.appendChild(rz)
       rz.addEventListener('mousedown', (e) => {
-        // 每次取最新 applied：applied 在行渲染后会被 applyWidths 重建（更宽的内容值），
-        // 若在挂载时把 widths/key 固化进闭包，拖拽会把其他列覆盖回首轮的表头估算窄值
-        const { widths, key } = applied
+        if (e.button !== 0) return
+        const W = wrapWidth()
+        if (W <= 0) return
         e.preventDefault()
+        e.stopPropagation()
         const startX = e.clientX
-        const startW = widths[i].base
+        const start = widths.slice()
+        let othersMin = 0
+        for (let j = 0; j < count; j++) {
+          if (j !== i) othersMin += minArr[j]
+        }
+        const maxWidth = Math.max(minArr[i], W - othersMin)
         document.body.style.userSelect = 'none'
+        document.body.style.cursor = 'col-resize'
         const onMove = (ev) => {
-          const w = Math.max(widths[i].min, Math.min(500, startW + ev.clientX - startX))
-          widths[i].base = w
-          if (share) share.widths[i] = w
-          th.style.width = `${w}px`
-          th.style.minWidth = `${w}px`
-          setWidths(widths)
-          syncShare(widths)
-          try {
-            localStorage.setItem(key, JSON.stringify(widths.map((c) => c.base)))
-          } catch {
-            // 写入失败（隐私模式等）静默
-          }
+          const desired = Math.min(maxWidth, Math.max(minArr[i], start[i] + ev.clientX - startX))
+          const next = start.slice()
+          next[i] = desired
+          widths = fit(next, W, i)
+          ratios = widths.map((w) => w / W)
+          userAdjusted = true
+          paint()
+          syncShare()
         }
         const onUp = () => {
           document.body.style.userSelect = ''
+          document.body.style.cursor = ''
           window.removeEventListener('mousemove', onMove)
           window.removeEventListener('mouseup', onUp)
+          if (userAdjusted) {
+            saveRatios()
+            syncShare()
+          }
         }
         window.addEventListener('mousemove', onMove)
         window.addEventListener('mouseup', onUp)
@@ -313,11 +451,15 @@ function unmounted(el) {
     el._rcObserver.disconnect()
     el._rcObserver = null
   }
-  // 退出共享组，组内无表格时清理，避免残留
+  if (el._rcResizeObserver) {
+    el._rcResizeObserver.disconnect()
+    el._rcResizeObserver = null
+  }
+  el._rcApplyRatios = null
   const share = el._rcShare
   if (share) {
     share.tables.delete(el)
-    if (!share.tables.size) shareGroups.delete(share.key)
+    if (!share.tables.size) shareGroups.delete(share.mapKey)
   }
 }
 

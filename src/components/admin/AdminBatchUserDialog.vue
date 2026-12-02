@@ -50,24 +50,31 @@
             共 <b>{{ previewStats.total }}</b> 行，可用 <b style="color: var(--success)">{{ previewStats.ok }}</b> 行，错误 <b style="color: var(--danger)">{{ previewStats.err }}</b> 行
             <span style="color: var(--text-3); margin-left: 8px">仅勾选且校验通过的行会提交；错误行需修改外部文件后重新导入</span>
           </div>
+          <div class="col-toggles">
+            <span class="col-toggles-label">显示列</span>
+            <label v-for="col in extraColumns" :key="col.key" class="col-toggle">
+              <input v-model="extraVisible[col.key]" type="checkbox" />
+              <span>{{ col.label }}</span>
+            </label>
+          </div>
           <div class="tbl-wrap">
-            <table v-resizable-columns class="tbl tbl-fixed">
+            <table :key="visibleColumnKey" v-resizable-columns="{ min: 44 }" class="tbl batch-table">
               <thead>
                 <tr>
                   <th style="width: 36px"><input type="checkbox" :checked="allPreviewChecked" @change="toggleAllPreview" /></th>
-                  <th style="width: 50px">行号</th>
-                  <th style="width: 50px">账号</th>
-                  <th style="width: 50px">姓名</th>
-                  <th style="width: 50px">角色</th>
-                  <th style="width: 50px">手机</th>
-                  <th style="width: 50px">邮箱</th>
-                  <th style="width: 50px">性别</th>
-                  <th style="width: 60px">学号/工号</th>
-                  <th style="width: 76px">课题组</th>
-                  <th style="width: 50px">导师</th>
-                  <th style="width: 50px">状态</th>
-                  <th style="width: 60px">校验</th>
-                  <th style="width: 44px"></th>
+                  <th>行号</th>
+                  <th>账号</th>
+                  <th>姓名</th>
+                  <th>角色</th>
+                  <th v-if="extraVisible.phone">手机</th>
+                  <th v-if="extraVisible.email">邮箱</th>
+                  <th v-if="extraVisible.gender">性别</th>
+                  <th v-if="extraVisible.userNo">学号/工号</th>
+                  <th>课题组</th>
+                  <th v-if="extraVisible.mentor">导师</th>
+                  <th>状态</th>
+                  <th>校验</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -77,12 +84,12 @@
                   <td class="ellipsis" :title="r.username">{{ r.username }}</td>
                   <td class="ellipsis" :title="r.realName">{{ r.realName || '-' }}</td>
                   <td class="ellipsis" :title="r.roleText">{{ r.roleText || '-' }}</td>
-                  <td class="ellipsis" :title="r.phone">{{ r.phone || '-' }}</td>
-                  <td class="ellipsis" :title="r.email">{{ r.email || '-' }}</td>
-                  <td>{{ r.genderText || '-' }}</td>
-                  <td class="ellipsis" :title="r.userNo">{{ r.userNo || '-' }}</td>
+                  <td v-if="extraVisible.phone" class="ellipsis" :title="r.phone">{{ r.phone || '-' }}</td>
+                  <td v-if="extraVisible.email" class="ellipsis" :title="r.email">{{ r.email || '-' }}</td>
+                  <td v-if="extraVisible.gender">{{ r.genderText || '-' }}</td>
+                  <td v-if="extraVisible.userNo" class="ellipsis" :title="r.userNo">{{ r.userNo || '-' }}</td>
                   <td class="ellipsis" :title="r.groupName">{{ r.groupName || '-' }}</td>
-                  <td class="ellipsis" :title="r.mentorUsername">{{ r.mentorUsername || '-' }}</td>
+                  <td v-if="extraVisible.mentor" class="ellipsis" :title="r.mentorUsername">{{ r.mentorUsername || '-' }}</td>
                   <td>{{ r.statusText || '启用' }}</td>
                   <td>
                     <span v-if="r.errors.length" class="ellipsis" :title="r.errors.join('；')" style="display: block; color: var(--danger); font-size: 12px">{{ r.errors.join('；') }}</span>
@@ -140,6 +147,21 @@ const previewRows = ref([])
 const checkedIdx = ref([])
 const csvFileInput = ref(null)
 
+// 预览表次要列：默认隐藏手机/邮箱/性别/导师，保证 14 列信息在常见窗口内不出现横向滚动
+const extraColumns = [
+  { key: 'phone', label: '手机号' },
+  { key: 'email', label: '邮箱' },
+  { key: 'gender', label: '性别' },
+  { key: 'userNo', label: '学号/工号' },
+  { key: 'mentor', label: '导师' }
+]
+const defaultExtraVisible = () => ({ phone: false, email: false, gender: false, userNo: true, mentor: false })
+const extraVisible = ref(defaultExtraVisible())
+// 列显隐变化后重建表格，让列宽指令按新的列集合重新估算
+const visibleColumnKey = computed(() =>
+  extraColumns.filter((c) => extraVisible.value[c.key]).map((c) => c.key).join('-') || 'base'
+)
+
 const previewStats = computed(() => {
   const total = previewRows.value.length
   const ok = previewRows.value.filter((r) => !r.errors.length).length
@@ -158,6 +180,7 @@ watch(
     checkedIdx.value = []
     pasteText.value = ''
     batchTab.value = 'upload'
+    extraVisible.value = defaultExtraVisible()
   }
 )
 
@@ -296,5 +319,40 @@ async function submitBatch() {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* 14 列预览：弹窗放宽到视口宽度，避免列被压到不可读 */
+.modal.lg {
+  width: min(94vw, 1280px);
+}
+.col-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.col-toggles-label {
+  color: var(--muted);
+}
+.col-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  user-select: none;
+}
+/* 预览表紧凑排版：字号与内边距收紧，列多时仍可容纳 */
+.batch-table {
+  font-size: 12px;
+}
+.batch-table th,
+.batch-table td {
+  padding: 8px 8px;
+}
+.batch-table th {
+  font-size: 11.5px;
 }
 </style>

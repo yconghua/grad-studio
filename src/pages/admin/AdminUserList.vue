@@ -70,7 +70,7 @@
             <td class="ellipsis">{{ u.groupName || '-' }}</td>
             <td class="ellipsis">{{ fmtDate(u.createdAt) }}</td>
             <td class="ellipsis">{{ fmtDate(u.passwordResetAt) }}</td>
-            <td style="min-width: 184px">
+            <td>
               <div class="ops" @click.stop>
                 <button class="btn btn-sm" @click="goEdit(u)">编辑</button>
                 <button class="btn btn-sm" @click="doResetPwd(u)">重置密码</button>

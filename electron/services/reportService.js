@@ -618,7 +618,8 @@ async function stats({ weekKey, sortField, sortOrder } = {}) {
     result.missedList = missedRows.map((r) => ({
       id: Number(r.id),
       username: r.username,
-      realName: r.real_name || r.username
+      realName: r.real_name || r.username,
+      mentorName: r.mentor_name || r.mentor_username || ''
     }))
   }
 

@@ -32,32 +32,36 @@
     <!-- 行动区（左列）+ 动态区（右列） -->
     <div class="dash-grid">
       <div class="col">
-        <!-- 一键催办 -->
+        <!-- 一键催办：只展示前 5 条，完整名单在弹窗中查看 -->
         <div class="panel">
           <p class="panel-title">
             本周催办
             <span v-if="missedList.length" class="list-badge">{{ missedList.length }}</span>
             <span class="tip">{{ weekShortLabel(stats.weekKey) }}</span>
           </p>
-          <div v-if="missedList.length" class="item-list">
-            <div v-for="s in missedList" :key="s.id" class="item">
-              <div class="item-main">
-                <div class="item-title">{{ s.realName || s.username }}</div>
-                <div class="item-sub">本周未提交周报</div>
-              </div>
-              <div class="item-actions"><span class="tag tag-orange">未交</span></div>
+          <template v-if="missedList.length">
+            <div class="missed-summary">
+              <span>未交 <b>{{ missedList.length }}</b> / 应交 <b>{{ stats.expected || 0 }}</b></span>
+              <span class="missed-last">上次催办：{{ lastRemindText }}</span>
             </div>
-            <div class="item" style="border-bottom: none">
-              <div class="item-main">
-                <div class="item-title" style="color: var(--muted)">一键提醒全部未交学生</div>
-              </div>
-              <div class="item-actions">
-                <button class="btn btn-sm btn-primary" :disabled="reminding" @click="remindAll">
-                  {{ reminding ? '催办中…' : '全部催交' }}
-                </button>
+            <div class="missed-scroll">
+              <div v-for="s in previewMissed" :key="s.id" class="item">
+                <div class="item-main">
+                  <div class="item-title">{{ s.realName || s.username }}</div>
+                  <div class="item-sub">{{ s.mentorName ? `导师：${s.mentorName}` : '本周未提交周报' }}</div>
+                </div>
+                <div class="item-actions"><span class="tag tag-orange">未交</span></div>
               </div>
             </div>
-          </div>
+            <div class="missed-foot">
+              <span v-if="restCount" class="missed-rest">还有 {{ restCount }} 人未交</span>
+              <button v-if="restCount" type="button" class="link-btn" @click="missedVisible = true">查看全部</button>
+              <span class="spacer"></span>
+              <button class="btn btn-sm btn-primary" :disabled="reminding" @click="remindAll()">
+                {{ reminding ? '催办中…' : '全部催交' }}
+              </button>
+            </div>
+          </template>
           <div v-else class="panel-empty">本周周报已全部提交，无需催办</div>
         </div>
 
@@ -124,6 +128,15 @@
       @close="createVisible = false"
       @created="onTaskCreated"
     />
+
+    <!-- 未交名单弹窗：工作台只预览前 5 条，完整名单在这里搜索与导出 -->
+    <MissedStudentDialog
+      v-model:visible="missedVisible"
+      :list="missedList"
+      :week-label="stats.weekLabel || ''"
+      :reminding="reminding"
+      @remind="remindAll(true)"
+    />
   </div>
 </template>
 
@@ -140,6 +153,7 @@ import { dialogAlert, dialogConfirm } from '../../composables/useDialog'
 import RecentMeetingPanel from '../../components/dashboard/RecentMeetingPanel.vue'
 import WelcomeInfoPanel from '../../components/dashboard/WelcomeInfoPanel.vue'
 import TaskCreateDialog from '../../components/task/TaskCreateDialog.vue'
+import MissedStudentDialog from '../../components/report/MissedStudentDialog.vue'
 import { weekShortLabel } from '../../utils/labels'
 import { useAutoRefresh } from '../../composables/useAutoRefresh'
 
@@ -161,6 +175,43 @@ const notices = ref([])
 const reminding = ref(false)
 // 新建任务弹窗
 const createVisible = ref(false)
+// 未交名单弹窗 + 上次催办时间（按课题组存本机，换页仍可见）
+const missedVisible = ref(false)
+const lastRemindAt = ref(0)
+// 工作台只预览前 5 条，避免人数多时左列被拉得过长
+const previewMissed = computed(() => missedList.value.slice(0, 5))
+const restCount = computed(() => Math.max(0, missedList.value.length - 5))
+
+function remindStorageKey() {
+  return `gra_studio_last_remind_${group.value && group.value.id ? group.value.id : 'group'}`
+}
+
+function loadLastRemind() {
+  try {
+    const v = Number(localStorage.getItem(remindStorageKey()))
+    lastRemindAt.value = Number.isFinite(v) ? v : 0
+  } catch (e) {
+    lastRemindAt.value = 0
+  }
+}
+
+function markLastRemind() {
+  lastRemindAt.value = Date.now()
+  try {
+    localStorage.setItem(remindStorageKey(), String(lastRemindAt.value))
+  } catch (e) {
+    // 存储不可用时仅保留本次会话内的显示
+  }
+}
+
+const lastRemindText = computed(() => {
+  if (!lastRemindAt.value) return '尚未催办'
+  const diff = Date.now() - lastRemindAt.value
+  if (diff < 60000) return '刚刚'
+  if (diff < 3600000) return `${Math.floor(diff / 60000)} 分钟前`
+  if (diff < 86400000) return `${Math.floor(diff / 3600000)} 小时前`
+  return new Date(lastRemindAt.value).toLocaleDateString()
+})
 
 // 创建成功：跳任务列表并携带 open 参数，列表页加载后自动打开新任务详情
 function onTaskCreated(id) {
@@ -176,15 +227,19 @@ const welcomeFields = computed(() => [
   { label: '快捷入口', value: '左侧菜单可设置本课题组、管理成员与师生关系' }
 ])
 
-// 催交：向全部未交学生发送提醒（接口面向全体未交，先二次确认）
-async function remindAll() {
+// 催交：向全部未交学生发送提醒（接口面向全体未交；工作台入口先二次确认，弹窗内点击视为已确认）
+async function remindAll(skipConfirm = false) {
   if (reminding.value) return
-  const ok = await dialogConfirm(`将向 ${missedList.value.length} 名未交周报的学生发送催交通知，确认继续？`)
-  if (!ok) return
+  if (!skipConfirm) {
+    const ok = await dialogConfirm(`将向 ${missedList.value.length} 名未交周报的学生发送催交通知，确认继续？`)
+    if (!ok) return
+  }
   reminding.value = true
   try {
     const res = await reportRemind({})
     if (res && res.success) {
+      markLastRemind()
+      missedVisible.value = false
       dialogAlert(`已向 ${res.data.reminded || 0} 名未交学生发送催交通知`)
       loadStats()
     } else {
@@ -220,6 +275,7 @@ async function refreshAll() {
   if (ms.status === 'fulfilled' && ms.value && ms.value.success) meetingStats.value = ms.value.data || {}
   if (n.status === 'fulfilled' && n.value && n.value.success) notices.value = ((n.value.data && n.value.data.list) || []).slice(0, 3)
   await loadStats()
+  loadLastRemind()
   const r = await getRecentMeeting()
   if (r && r.success) recentMeeting.value = r.data
 }
@@ -235,3 +291,55 @@ onMounted(async () => {
 // 数据变动（本页写操作或外部改动）后后台静默重拉
 useAutoRefresh(refreshAll)
 </script>
+
+<style scoped>
+/* 催办面板：摘要 + 可滚动名单 + 固定操作条，人数多时面板高度保持稳定 */
+.missed-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.missed-summary b {
+  color: var(--text);
+}
+.missed-last {
+  color: var(--muted);
+}
+.missed-scroll {
+  max-height: 300px;
+  overflow-y: auto;
+}
+.missed-scroll .item:last-child {
+  border-bottom: none;
+}
+.missed-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-light);
+}
+.missed-rest {
+  font-size: 12px;
+  color: var(--muted);
+}
+.missed-foot .spacer {
+  flex: 1;
+}
+.link-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.link-btn:hover {
+  text-decoration: underline;
+}
+</style>

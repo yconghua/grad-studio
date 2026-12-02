@@ -32,7 +32,7 @@ import { GROUP_ADMIN_HOME } from '../config/nav/group-admin'
 import { MENTOR_HOME } from '../config/nav/mentor'
 import { STUDENT_HOME } from '../config/nav/student'
 
-const { getSessionUser, updateSessionUser, isSessionValid } = useSession()
+const { getSessionUser, updateSessionUser, isSessionValid, clearSession } = useSession()
 // 标签页状态单例：afterEach 进标签、守卫清空标签共用同一份状态
 const tabsStore = useTabs()
 
@@ -221,6 +221,11 @@ router.beforeEach(async (to) => {
       if (res && res.success && res.data) {
         user = res.data
         updateSessionUser(user)
+      } else if (res && res.success === false && res.code === 401 && res.data && res.data.reason === 'disabled') {
+        // 账号在登录期间被停用：清本地会话并回登录页给出明确提示
+        clearSession()
+        tabsStore.clearTabs()
+        return '/login?reason=disabled'
       }
     } catch (e) {
       // 拉取失败沿用会话快照，不阻断导航

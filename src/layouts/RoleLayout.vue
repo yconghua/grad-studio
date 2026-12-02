@@ -107,6 +107,8 @@ import { useAppName } from '../composables/useAppName'
 import { useSession } from '../composables/useSession'
 import { pathForBiz } from '../config/notificationRoutes'
 import { showToast } from '../composables/useToast'
+import { dialogAlert } from '../composables/useDialog'
+import { getCurrentUser } from '../api/auth'
 import logoUrl from '../assets/logo.ico'
 
 // 导航项 icon 名字符串 → 图标组件（缺失时该项不渲染图标，不影响布局）
@@ -170,7 +172,7 @@ const props = defineProps({
 
 const route = useRoute()
 const router = useRouter()
-const { getSessionUser } = useSession()
+const { getSessionUser, clearSession } = useSession()
 const { appName } = useAppName()
 
 // ===== 左侧导航栏宽度（可拖动调整，localStorage 记忆） =====
@@ -365,6 +367,35 @@ onMounted(() => {
 
 onUnmounted(() => {
   if (unsubNotificationEvent) unsubNotificationEvent()
+})
+
+// ===== 会话看门狗：账号在使用期间被停用 → 立即清会话并回登录页 =====
+// 主进程 getCurrentUser 发现停用会返回 401 + reason=disabled，并停止推送
+let sessionTimer = null
+let sessionChecking = false
+async function checkSessionState() {
+  if (sessionChecking) return
+  sessionChecking = true
+  try {
+    const res = await getCurrentUser()
+    if (res && res.success === false && res.code === 401 && res.data && res.data.reason === 'disabled') {
+      clearSession()
+      await dialogAlert('该账号已被停用，无法继续使用。请联系课题组管理员或超级管理员。', '账号已停用')
+      router.replace('/login?reason=disabled')
+    }
+  } catch (e) {
+    // 网络或数据库异常时忽略，等待下一轮
+  } finally {
+    sessionChecking = false
+  }
+}
+
+onMounted(() => {
+  sessionTimer = setInterval(checkSessionState, 60000)
+})
+
+onUnmounted(() => {
+  if (sessionTimer) clearInterval(sessionTimer)
 })
 
 onUnmounted(() => {

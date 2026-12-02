@@ -38,6 +38,12 @@
         <div class="stat-card stat-wide">
           <span class="stat-label" style="font-weight: 600">未交学生（{{ (statsData.missedList || []).length }}）</span>
           <span class="stat-sub">{{ missedText }}</span>
+          <button
+            v-if="(statsData.missedList || []).length"
+            type="button"
+            class="stat-link"
+            @click="missedVisible = true"
+          >查看全部</button>
         </div>
       </div>
 
@@ -140,6 +146,15 @@
 
     <!-- 查看周报详情 -->
     <ReportDetailDialog v-model:visible="showDetail" :note-id="detailNoteId" />
+
+    <!-- 未交名单：与工作台共用，支持搜索 / 导出 / 一键催交 -->
+    <MissedStudentDialog
+      v-model:visible="missedVisible"
+      :list="statsData.missedList || []"
+      :week-label="statsData.weekLabel || ''"
+      :reminding="reminding"
+      @remind="onRemind(true)"
+    />
   </div>
 </template>
 
@@ -155,11 +170,13 @@ import { dialogAlert, dialogConfirm } from '../../composables/useDialog'
 import { useAutoRefresh } from '../../composables/useAutoRefresh'
 import { refreshAfterWrite, emitDataChanged } from '../../composables/useGlobalRefresh'
 import ReportDetailDialog from '../../components/report/ReportDetailDialog.vue'
+import MissedStudentDialog from '../../components/report/MissedStudentDialog.vue'
 
 const tab = ref('list')
 
 const statsData = ref({})
 const reminding = ref(false)
+const missedVisible = ref(false)
 
 const page = ref(1)
 const totalPages = ref(1)
@@ -256,13 +273,17 @@ function onNextPage() {
   loadList()
 }
 
-async function onRemind() {
-  const ok = await dialogConfirm('将向本周未提交周报的学生发送催交通知，确定吗？', '催交周报')
-  if (!ok) return
+// 一键催交：页面按钮先确认；未交名单弹窗内点击视为已确认
+async function onRemind(skipConfirm = false) {
+  if (!skipConfirm) {
+    const ok = await dialogConfirm('将向本周未提交周报的学生发送催交通知，确定吗？', '催交周报')
+    if (!ok) return
+  }
   reminding.value = true
   try {
     const res = await reportRemind({})
     if (res && res.success) {
+      missedVisible.value = false
       dialogAlert(`已向 ${res.data && res.data.reminded ? res.data.reminded : 0} 名学生发送催交通知`)
     } else {
       dialogAlert((res && res.message) || '催交失败，请重试')
@@ -436,6 +457,18 @@ useAutoRefresh(() => {
   -webkit-box-orient: vertical;
 }
 .stat-wide { flex: 1 1 220px; max-width: 320px; }
+.stat-link {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--primary);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.stat-link:hover { text-decoration: underline; }
 
 .action-row {
   display: flex;

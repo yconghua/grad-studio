@@ -292,12 +292,13 @@ class ReportRepository extends BaseRepository {
     return Number(rows[0] && rows[0].total) || 0
   }
 
-  // 按 id 集合查学生基本信息（未交名单展示用）
+  // 按 id 集合查学生基本信息（未交名单展示用，附带导师姓名）
   async studentsByIds(ids) {
     if (!ids || !ids.length) return []
     const marks = ids.map(() => '?').join(', ')
     const sql =
-      'SELECT `id`, `username`, `real_name` FROM `users` WHERE id IN (' + marks + ')'
+      'SELECT u.`id`, u.`username`, u.`real_name`, m.`real_name` AS mentor_name, m.`username` AS mentor_username ' +
+      'FROM `users` u LEFT JOIN `users` m ON m.id = u.mentor_id WHERE u.id IN (' + marks + ')'
     const [rows] = await this._execute(sql, ids, 'studentsByIds')
     return rows
   }

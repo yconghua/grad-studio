@@ -76,9 +76,9 @@
 
 /* ===== 表格 ===== */
 .tbl-wrap { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow-x: auto; box-shadow: var(--shadow-card); }
-/* 表格宽度 = 列宽总和（拖拽精确不缩放），上限为容器宽度；列宽超容器时由 fixed 布局按比例压缩各列 */
+/* 表格宽度恒为容器宽度，列宽由 v-resizable-columns 按比例分配 */
 table.tbl { width: 100%; max-width: 100%; border-collapse: collapse; font-size: 13px; }
-.tbl th { background: var(--th-bg); text-align: left; padding: 11px 12px; font-weight: 600; color: var(--th-text); font-size: 12.5px; letter-spacing: 0.2px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.tbl th { background: var(--th-bg); text-align: left; padding: 11px 12px; font-weight: 600; color: var(--th-text); font-size: 12.5px; letter-spacing: 0.2px; border-bottom: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 单元格统一不换行，保证行恒为单行；超出列宽的内容省略号截断（随列宽显示），完整内容点击行查看详情 */
 .tbl td { padding: 11px 12px; border-bottom: 1px solid var(--border-light); color: var(--text); vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tbl tr:last-child td { border-bottom: none; }

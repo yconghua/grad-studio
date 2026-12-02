@@ -125,7 +125,15 @@
               </div>
             </template>
 
-            <p v-if="errorMsg" class="error-msg">{{ errorMsg }}</p>
+            <p v-if="errorMsg && errorKind !== 'disabled'" class="error-msg">{{ errorMsg }}</p>
+            <div v-else-if="errorMsg" class="warn-msg" role="alert">
+              <span class="warn-icon">!</span>
+              <div class="warn-body">
+                <p class="warn-text">{{ errorMsg }}</p>
+                <p class="warn-sub">管理员邮箱：{{ adminContactEmail }}</p>
+                <button type="button" class="warn-action" @click="showAdminContact = true">查看联系方式</button>
+              </div>
+            </div>
 
             <button class="submit-btn" type="submit" :disabled="loading || !dbConnected">
               {{ loading ? '登录中…' : '登 录' }}
@@ -207,7 +215,7 @@
           <button type="button" class="privacy-close" @click="showAdminContact = false" aria-label="关闭">×</button>
         </div>
         <div class="privacy-body">
-          <p class="contact-line">管理员联系方式：12312341234@qq.com</p>
+          <p class="contact-line">管理员联系方式：{{ adminContactEmail }}</p>
           <p class="pwd-lead">账号从未修改过密码时，可直接用对应角色的默认密码登录：</p>
           <div class="pwd-list">
             <div v-for="item in defaultPasswords" :key="item.role" class="pwd-row">
@@ -319,6 +327,10 @@ const route = useRoute()
 const username = ref('')
 const password = ref('')
 const errorMsg = ref('')
+// 提示类型：error 红色错误；disabled 橙色停用警示（附管理员联系方式）
+const errorKind = ref('error')
+// 停用提示中展示的管理员邮箱，与忘记密码弹窗保持一致
+const adminContactEmail = '12312341234@qq.com'
 const loading = ref(false)
 // 数据库连接状态：未连接时禁用登录表单（横幅提示 + 输入/按钮灰置），主进程探测恢复后自动解锁
 const dbConnected = ref(true)
@@ -609,6 +621,7 @@ function formatLockRemain(ms) {
 function startLockCountdown(remainMs) {
   stopLockCountdown()
   lockRemainMs.value = remainMs
+  errorKind.value = 'error'
   errorMsg.value = formatLockRemain(remainMs)
   lockTimer = setInterval(() => {
     lockRemainMs.value -= 1000
@@ -633,6 +646,7 @@ async function onSubmit() {
   if (loading.value) return
   if (lockRemainMs.value > 0) return // 锁定期间禁止提交
   errorMsg.value = ''
+  errorKind.value = 'error'
   if (!agreed.value) {
     errorMsg.value = '请先阅读并同意用户协议与隐私政策'
     return
@@ -678,6 +692,14 @@ async function onSubmit() {
     }
     // 失败：主进程要求验证码时显示区域并自动刷新；账号锁定时启动倒计时
     if (res && res.data) {
+      // 账号被停用：密码已通过校验，给出明确原因与处理入口
+      if (res.data.reason === 'disabled') {
+        errorKind.value = 'disabled'
+        errorMsg.value = res.message || '该账号已被停用，无法登录'
+        password.value = ''
+        loading.value = false
+        return
+      }
       if (res.data.needCaptcha) {
         needCaptcha.value = true
         await loadCaptcha()
@@ -788,7 +810,12 @@ onMounted(() => {
   // 从「切换账号」跳转而来：?pre=账号名 → 预填该账号输密码；?new=1 → 清空账号框输新账号
   // 这两种场景均为明确换号意图，不自动回填记住的账号
   const q = route.query
-  if (q.pre && typeof q.pre === 'string' && q.pre) {
+  if (q.reason === 'disabled') {
+    errorKind.value = 'disabled'
+    errorMsg.value = '该账号已被停用，无法登录。请联系课题组管理员或超级管理员申请恢复。'
+    router.replace({ path: '/login', query: {} })
+    fillRemembered()
+  } else if (q.pre && typeof q.pre === 'string' && q.pre) {
     username.value = q.pre
     errorMsg.value = '已退出原账号，请输入该账号密码登录'
     router.replace({ path: '/login', query: {} })
@@ -1217,6 +1244,53 @@ async function onDeleteConfirmed(id) {
   font-size: 13px;
   color: var(--danger);
 }
+/* 停用账号提示：橙色警示块，与密码错误区分，附带处理入口 */
+.warn-msg {
+  display: flex;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 38%, transparent);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+}
+.warn-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--warning);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.warn-body { min-width: 0; }
+.warn-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+}
+.warn-sub {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.warn-action {
+  margin-top: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--warning);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+.warn-action:hover { text-decoration: underline; }
 .submit-btn {
   width: 100%;
   height: 44px;

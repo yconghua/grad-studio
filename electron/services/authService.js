@@ -83,7 +83,8 @@ function establishSession(row) {
 
 /**
  * 登录校验：用户名 / 密码均区分大小写（users.username 列排序规则 utf8mb4_bin），
- * 密码用 bcrypt 哈希比对；失败统一返回「账号或密码错误」，不暴露具体原因。
+ * 密码用 bcrypt 哈希比对；账号不存在或密码错误统一返回「账号或密码错误」，不暴露账号状态。
+ * 密码正确但账号已停用时返回 403 + reason=disabled，便于前端给出明确处理入口。
  * 验证码：连续失败 ≥3 次强制要求；只要前端传了验证码也一并校验。
  * 失败响应 data.needCaptcha=true 告知前端显示并刷新验证码。
  */
@@ -112,15 +113,16 @@ async function login({ username, password, captchaId, captchaCode } = {}) {
       }
     }
     const user = await userRepository.findByUsername(username)
-    if (!user || user.status !== ACCOUNT_STATUS_ENABLED) {
+    // 先验密码再判状态：只有密码正确的人才被告知“已停用”，错误密码仍返回统一文案
+    const passwordOk = user ? passwordService.verifyPassword(password, user.password_hash) : false
+    if (!user || !passwordOk) {
       captchaService.recordFailure()
       const lk = loginLockService.recordFailure(username)
       throw new ApiError('账号或密码错误', 400, { needCaptcha: captchaService.shouldRequireCaptcha(), lock: lk })
     }
-    if (!passwordService.verifyPassword(password, user.password_hash)) {
-      captchaService.recordFailure()
-      const lk = loginLockService.recordFailure(username)
-      throw new ApiError('账号或密码错误', 400, { needCaptcha: captchaService.shouldRequireCaptcha(), lock: lk })
+    // 停用账号：明确告知原因，不计失败次数，避免恢复启用后仍被锁定
+    if (user.status !== ACCOUNT_STATUS_ENABLED) {
+      throw new ApiError('该账号已被停用，无法登录', 403, { reason: 'disabled' })
     }
     captchaService.resetFailures()
     loginLockService.reset(username)
@@ -153,13 +155,14 @@ async function loginByCredentials(username, password) {
       })
     }
     const user = await userRepository.findByUsername(username)
-    if (!user || user.status !== ACCOUNT_STATUS_ENABLED) {
+    const passwordOk = user ? passwordService.verifyPassword(password, user.password_hash) : false
+    if (!user || !passwordOk) {
       loginLockService.recordFailure(username)
       throw new ApiError('账号或密码错误', 400)
     }
-    if (!passwordService.verifyPassword(password, user.password_hash)) {
-      loginLockService.recordFailure(username)
-      throw new ApiError('账号或密码错误', 400)
+    // 停用账号在手机确认页同样明确提示，不计入锁定次数
+    if (user.status !== ACCOUNT_STATUS_ENABLED) {
+      throw new ApiError('该账号已被停用，无法登录', 403, { reason: 'disabled' })
     }
     loginLockService.reset(username)
     loginLogService.record({ userId: user.id, username: user.username, role: user.role, loginType: 'scan', status: 1 })
@@ -201,8 +204,11 @@ async function switchByTicket(username) {
   }
   // ③ 加载新账号并建立会话（账号不存在 / 已停用则仍走输密码）
   const row = await userRepository.findByUsername(username)
-  if (!row || row.status !== ACCOUNT_STATUS_ENABLED) {
-    return { ok: false, needPassword: true, message: '账号不存在或已停用，请输密码登录' }
+  if (!row) {
+    return { ok: false, needPassword: true, message: '账号不存在，请输密码登录或联系管理员' }
+  }
+  if (row.status !== ACCOUNT_STATUS_ENABLED) {
+    return { ok: false, needPassword: true, message: '该账号已停用，无法免密登录，请使用其他账号或联系管理员' }
   }
   const safe = toSafeUser(row)
   currentUser = safe
@@ -244,16 +250,25 @@ async function enrichUserNames(user) {
  */
 async function getCurrentUser() {
   if (!currentUser) return null
+  let row = null
   try {
-    const row = await userRepository.findById(currentUser.id)
-    if (!row) {
-      currentUser = null
-      return null
-    }
-    currentUser = await enrichUserNames(toSafeUser(row))
+    row = await userRepository.findById(currentUser.id)
   } catch (e) {
     // 数据库异常时保留缓存，登录态判断不受影响
+    return currentUser
   }
+  if (!row) {
+    currentUser = null
+    return null
+  }
+  // 已登录后被停用：立即终止推送与会话，所有后续接口返回 401 + reason=disabled
+  if (row.status !== ACCOUNT_STATUS_ENABLED) {
+    chatPoller.stop()
+    notificationPoller.stop()
+    currentUser = null
+    throw new ApiError('账号已被停用，请重新登录', 401, { reason: 'disabled' })
+  }
+  currentUser = await enrichUserNames(toSafeUser(row))
   return currentUser
 }
 
